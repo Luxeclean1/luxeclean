@@ -51,6 +51,7 @@ create table if not exists wa_questions (
   answer text,
   unique (payment_id, day, slot)
 );
+create table if not exists auth_state (id int primary key default 1, pin_hash text, pin_len int, fails int not null default 0, locked_until timestamptz);
 create table if not exists wa_slots (day text not null, slot text not null, ran_at timestamptz not null default now(), primary key (day, slot));
 create table if not exists wa_client_reminders (payment_id text not null references payments(id) on delete cascade, day text not null, sent_at timestamptz not null default now(), primary key (payment_id, day));
 `;

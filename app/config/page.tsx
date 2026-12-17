@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Bell, BellRing, LogOut, MessageCircle, Moon, Send, Sunrise, Sunset } from 'lucide-react';
+import { Bell, BellRing, KeyRound, LogOut, MessageCircle, Moon, Send, Sunrise, Sunset } from 'lucide-react';
 import { PhoneField } from '@/components/PhoneField';
 import { checkPhone } from '@/lib/phone';
 import { useData } from '@/lib/data';
@@ -11,6 +11,8 @@ import { forecast } from '@/lib/forecast';
 import { money } from '@/lib/schedule';
 import { hasServer, hasSupabase, supabase } from '@/lib/store';
 import { WhatsAppConnect } from '@/components/WhatsAppConnect';
+import { PinSetup } from '@/components/PinSetup';
+import { Sheet } from '@/components/ui';
 import type { Settings } from '@/lib/types';
 
 export default function SettingsPage() {
@@ -136,6 +138,8 @@ export default function SettingsPage() {
         )}
       </div>
 
+      {hasServer && <PinCard />}
+
       {(hasSupabase || hasServer) && (
         <div className="card p-5">
           <button className="btn-ghost w-full" onClick={() => (hasServer ? fetch('/api/logout', { method: 'POST' }).then(() => window.location.reload()) : supabase().auth.signOut())}>
@@ -144,6 +148,20 @@ export default function SettingsPage() {
         </div>
       )}
 
+    </div>
+  );
+}
+
+function PinCard() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="card mb-4 p-5">
+      <Row icon={<KeyRound size={18} />} title="PIN de acesso" text="Os números que você digita para entrar">
+        <button className="btn-ghost shrink-0" onClick={() => setOpen(true)}>Trocar</button>
+      </Row>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Trocar PIN">
+        {open && <PinSetup needCurrent onDone={() => setOpen(false)} onCancel={() => setOpen(false)} />}
+      </Sheet>
     </div>
   );
 }
