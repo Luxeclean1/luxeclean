@@ -89,6 +89,15 @@ export async function sendText(number: string, text: string): Promise<string | n
   return r?.key?.id ?? null;
 }
 
+/** Manda uma enquete (opções para tocar) e devolve o id da mensagem. */
+export async function sendPoll(number: string, name: string, values: string[]): Promise<string | null> {
+  const r = await call<{ key?: { id?: string } }>(`/message/sendPoll/${INSTANCE}`, {
+    method: 'POST',
+    body: JSON.stringify({ number, name, selectableCount: 1, values }),
+  });
+  return r?.key?.id ?? null;
+}
+
 /** Número do celular conectado (o remetente), quando dá para saber. */
 export async function ownerNumber(): Promise<string | null> {
   try {

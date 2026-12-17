@@ -3,11 +3,10 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Check, CheckCheck, Clock, MessageCircle, X } from 'lucide-react';
+import { Check, CheckCheck, Clock, X } from 'lucide-react';
 import { useData } from '@/lib/data';
 import { addDays, capitalize, dateBR, diffDays, freqLabel, money, relativeLabel } from '@/lib/schedule';
 import { forecast, total, type Entry } from '@/lib/forecast';
-import { chargeLink } from '@/lib/whatsapp/link';
 import { navIntent } from '@/lib/route';
 import { PostponeSheet } from '@/components/PaymentCard';
 import { Avatar } from '@/components/ui';
@@ -142,7 +141,6 @@ function Row({ e, i }: { e: Entry; i: number }) {
   const p = e.payment;
   const late = e.kind === 'late';
   const projected = e.kind === 'projected';
-  const link = p ? chargeLink(e.client, p) : null;
   const daysLate = late ? diffDays(today, e.date) : 0;
 
   function received() {
@@ -201,11 +199,6 @@ function Row({ e, i }: { e: Entry; i: number }) {
           <IconBtn label="Adiar" onClick={() => setPostponeOpen(true)} className="text-warn hover:bg-warn-soft">
             <Clock size={17} strokeWidth={2.5} />
           </IconBtn>
-          {link && (
-            <a href={link} target="_blank" rel="noreferrer" aria-label={`Cobrar ${e.client.name} no WhatsApp`} title="Cobrar no WhatsApp" className="flex h-9 w-9 items-center justify-center rounded-xl text-primary transition hover:bg-accent active:scale-90">
-              <MessageCircle size={17} strokeWidth={2.5} />
-            </a>
-          )}
         </div>
       )}
 

@@ -30,7 +30,7 @@ export async function POST() {
     await wa.sendText(
       s.admin_whatsapp,
       rows.rowCount
-        ? `🧪 *Teste do LuxeClean*\nTem ${rows.rowCount} ${rows.rowCount === 1 ? 'recebimento' : 'recebimentos'} para conferir hoje. Vou perguntar um de cada vez — pode responder de verdade, o app atualiza.`
+        ? `🧪 *Teste do LuxeClean*\nTem ${rows.rowCount} ${rows.rowCount === 1 ? 'recebimento' : 'recebimentos'} para conferir hoje. Vou perguntar um de cada vez: toque na opção da enquete, vale de verdade e o app atualiza.`
         : '🧪 *Teste do LuxeClean*\nTudo certo com o WhatsApp! Hoje não há recebimentos para conferir.',
     );
     await sendNext(today);

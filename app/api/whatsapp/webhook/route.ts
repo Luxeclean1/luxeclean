@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'crypto';
 import { pool, getSettings, migrate } from '@/lib/server/db';
 import * as wa from '@/lib/server/evolution';
 import { confirmReceived, markNotReceived, postponeOneDay } from '@/lib/server/actions';
-import { sendNext } from '@/lib/server/reminders';
+import { POLL_OPTIONS, sendNext } from '@/lib/server/reminders';
 import { json } from '@/lib/server/http';
 import { dateBR, money, todayIn } from '@/lib/schedule';
 import { TIMEZONE } from '@/lib/types';
@@ -11,7 +11,11 @@ export const dynamic = 'force-dynamic';
 
 type Msg = {
   key?: { remoteJid?: string; remoteJidAlt?: string; senderPn?: string; participant?: string; fromMe?: boolean; id?: string };
-  message?: { conversation?: string; extendedTextMessage?: { text?: string; contextInfo?: { stanzaId?: string } } };
+  message?: {
+    conversation?: string;
+    extendedTextMessage?: { text?: string; contextInfo?: { stanzaId?: string } };
+    pollUpdateMessage?: { pollCreationMessageKey?: { id?: string }; vote?: { selectedOptions?: unknown[] } };
+  };
 };
 
 const digits = (s?: string) => (s || '').split('@')[0].replace(/\D/g, '');
@@ -49,8 +53,17 @@ export async function POST(req: Request) {
     if ((m.key.remoteJid || '').endsWith('@g.us')) continue;
     const from = [m.key.remoteJid, m.key.remoteJidAlt, m.key.senderPn, m.key.participant].map(digits);
     if (!from.some((d) => d && d.endsWith(admin))) continue; // só o administrador responde
+    // voto na enquete: a Evolution entrega o nome da opção tocada
+    const poll = m.message?.pollUpdateMessage;
+    let pollAns: 1 | 2 | 3 | null = null;
+    if (poll) {
+      const chosen = (poll.vote?.selectedOptions ?? []).filter((x): x is string => typeof x === 'string');
+      const i = POLL_OPTIONS.findIndex((o) => chosen.includes(o));
+      if (i < 0) continue; // desmarcou ou não deu para ler: ignora
+      pollAns = (i + 1) as 1 | 2 | 3;
+    }
     const text = m.message?.conversation ?? m.message?.extendedTextMessage?.text ?? '';
-    const quoted = m.message?.extendedTextMessage?.contextInfo?.stanzaId;
+    const quoted = poll?.pollCreationMessageKey?.id || m.message?.extendedTextMessage?.contextInfo?.stanzaId;
     const today = todayIn(TIMEZONE);
 
     const q = (
@@ -62,10 +75,10 @@ export async function POST(req: Request) {
       )
     ).rows[0] as { id: number; payment_id: string; status: string } | undefined;
 
-    const ans = answerOf(text);
+    const ans = pollAns ?? answerOf(text);
     if (!q) continue;
     if (!ans) {
-      await wa.sendText(s.admin_whatsapp, 'Não entendi 🙂 Responda só *1* (recebi), *2* (não recebi) ou *3* (adiar 1 dia).');
+      await wa.sendText(s.admin_whatsapp, 'Não entendi 🙂 Toque numa opção da enquete (ou responda *1*, *2* ou *3*).');
       continue;
     }
     if (q.status === 'answered') {
@@ -78,7 +91,7 @@ export async function POST(req: Request) {
       reply = r ? `✅ Registrado: recebido de *${r.c.name}* (${money(r.p.amount, r.p.currency)}).${'next' in r && r.next ? ` Próximo: ${dateBR(r.next)}.` : ''}` : '';
     } else if (ans === 2) {
       const r = await markNotReceived(q.payment_id);
-      reply = r ? `❌ Marcado como atrasado: *${r.c.name}*. Continua no app para você cobrar.` : '';
+      reply = r ? `❌ Não recebido: *${r.c.name}* foi para *Atrasados* no app.` : '';
     } else {
       const r = await postponeOneDay(q.payment_id);
       reply = r ? `⏰ Adiado para amanhã: *${r.c.name}*.` : '';

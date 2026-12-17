@@ -9,7 +9,8 @@ import { chargeMessage } from '../whatsapp/link';
 /**
  * Lembretes do WhatsApp:
  * - nos horários da manhã e da tarde (Londres), entram na fila os recebimentos do dia e os atrasados;
- * - o sistema pergunta UM de cada vez no WhatsApp do administrador ("1 = Recebi, 2 = Não, 3 = Adiar");
+ * - o sistema pergunta UM de cada vez no WhatsApp do administrador, como enquete de toque
+ *   (Sim, recebi / Não recebi / Adiar 1 dia); digitar 1, 2 ou 3 também vale;
  * - quando chega a resposta, registra e manda a próxima pergunta.
  */
 type Row = Payment & { name: string; client_status: string; whatsapp: string | null; auto_remind_client: boolean };
@@ -26,10 +27,13 @@ async function dueToday(today: string): Promise<Row[]> {
   return r.rows.map((x) => ({ ...x, amount: Number(x.amount) }));
 }
 
+/** Opções da enquete, na ordem das respostas 1, 2 e 3. */
+export const POLL_OPTIONS = ['✅ Sim, recebi', '❌ Não recebi', '⏰ Adiar 1 dia'] as const;
+
 export function questionText(p: Row, today: string): string {
   const eff = effectiveDate(p);
-  const when = eff < today ? `venceu em ${dateBR(eff)}` : 'vence hoje';
-  return `💰 *${p.name}* — ${money(p.amount, p.currency)} (${when})\nVocê recebeu?\n\nResponda: *1* = Recebi  |  *2* = Não recebi  |  *3* = Adiar 1 dia`;
+  const when = eff < today ? `venceu ${dateBR(eff)}` : 'vence hoje';
+  return `💰 ${p.name} · ${money(p.amount, p.currency)} (${when}). Já recebeu?`;
 }
 
 /** Manda a próxima pergunta da fila, se nenhuma estiver esperando resposta. */
@@ -50,7 +54,7 @@ export async function sendNext(today = todayIn(TIMEZONE)): Promise<boolean> {
     await pool.query(`update wa_questions set status = 'skipped' where id = $1`, [q.rows[0].id]);
     return sendNext(today);
   }
-  const msgId = await wa.sendText(s.admin_whatsapp, questionText(p, today));
+  const msgId = await wa.sendPoll(s.admin_whatsapp, questionText(p, today), [...POLL_OPTIONS]);
   await pool.query(`update wa_questions set status = 'sent', wa_message_id = $2, sent_at = now() where id = $1`, [q.rows[0].id, msgId]);
   return true;
 }
@@ -84,7 +88,7 @@ export async function tick(now = new Date()) {
   const late = rows.filter((p) => effectiveDate(p) < today).length;
   await wa.sendText(
     s.admin_whatsapp,
-    `${slot < '12:00' ? 'Bom dia' : 'Boa tarde'}! ☀️ *LuxeClean*\n${rows.length} ${rows.length === 1 ? 'recebimento' : 'recebimentos'} para conferir hoje (${money(Math.round(total * 100) / 100, rows[0].currency)})${late ? `, ${late} em atraso` : ''}.\nVou perguntar um de cada vez.`,
+    `${slot < '12:00' ? 'Bom dia' : 'Boa tarde'}! ☀️ *LuxeClean*\n${rows.length} ${rows.length === 1 ? 'recebimento' : 'recebimentos'} para conferir hoje (${money(Math.round(total * 100) / 100, rows[0].currency)})${late ? `, ${late} em atraso` : ''}.\nVou perguntar um de cada vez: é só tocar na opção.`,
   );
   await sendNext(today);
 

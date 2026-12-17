@@ -81,6 +81,33 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     });
   }, [reload, toast]);
 
+  // no servidor: o que você responde no WhatsApp aparece sozinho (a cada 20 s e ao voltar para o app)
+  useEffect(() => {
+    if (!hasServer) return;
+    let busy = false;
+    const pull = async () => {
+      if (busy || document.visibilityState !== 'visible') return;
+      busy = true;
+      try {
+        const d = await store.load();
+        setClients(d.clients);
+        setPayments(d.payments);
+      } catch {
+        /* tenta de novo no próximo ciclo */
+      } finally {
+        busy = false;
+      }
+    };
+    const t = setInterval(pull, 20_000);
+    document.addEventListener('visibilitychange', pull);
+    window.addEventListener('focus', pull);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', pull);
+      window.removeEventListener('focus', pull);
+    };
+  }, [store]);
+
   // vira o dia sozinho se o app ficar aberto
   useEffect(() => {
     const t = setInterval(() => setToday(todayIn(TIMEZONE)), 60_000);

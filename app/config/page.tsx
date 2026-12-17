@@ -110,7 +110,7 @@ export default function SettingsPage() {
       </div>
 
       <div className="card mb-4 space-y-3 p-5">
-        <Row icon={<MessageCircle size={20} />} title="WhatsApp automático" text={hasServer ? 'Nos horários acima, o sistema pergunta no seu WhatsApp, um recebimento por vez. Você responde 1, 2 ou 3.' : 'Fase 2: nos horários acima, o sistema pergunta no seu WhatsApp se você recebeu. Ainda não está ligado.'} />
+        <Row icon={<MessageCircle size={20} />} title="WhatsApp automático" text={hasServer ? 'Nos horários acima, chega no seu WhatsApp uma enquete por recebimento. Você toca em Sim, Não ou Adiar e o app registra sozinho.' : 'Fase 2: nos horários acima, o sistema pergunta no seu WhatsApp se você recebeu. Ainda não está ligado.'} />
         <PhoneField
           id="mywa"
           label="Seu WhatsApp"
