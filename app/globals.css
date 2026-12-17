@@ -1,0 +1,76 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Paleta LuxeClean (canais RGB). Claro: */
+:root {
+  --bg: 238 224 217;        /* #EEE0D9 */
+  --fg: 14 53 50;           /* #0E3532 */
+  --card: 251 246 243;      /* #FBF6F3 */
+  --muted: 230 211 202;     /* #E6D3CA */
+  --muted-fg: 63 95 92;     /* #3F5F5C */
+  --accent: 244 233 227;    /* #F4E9E3 */
+  --primary: 17 81 77;      /* #11514D */
+  --primary-fg: 251 246 243;
+  --hl: 255 81 52;          /* #FF5134 */
+  --hl-fg: 255 255 255;
+  --line: 17 81 77;
+  --ok: 30 122 111;         /* #1E7A6F */
+  --ok-soft: 220 235 230;   /* #DCEBE6 */
+  --warn: 166 119 0;        /* #A67700 */
+  --warn-soft: 255 242 181; /* #FFF2B5 */
+  --bad: 194 48 31;         /* #C2301F */
+  --bad-soft: 248 224 220;
+  --onstatus: 252 252 252;  /* #FCFCFC */
+  --side: 17 81 77;         /* menu lateral */
+  --side-fg: 251 246 243;
+  color-scheme: light;
+}
+/* Escuro: mesma ideia, à noite */
+.dark {
+  --bg: 11 30 28;
+  --fg: 241 230 224;
+  --card: 19 44 41;
+  --muted: 29 58 55;
+  --muted-fg: 163 189 185;
+  --accent: 26 53 50;
+  --primary: 93 179 168;
+  --primary-fg: 11 30 28;
+  --hl: 255 104 79;
+  --hl-fg: 255 255 255;
+  --line: 163 189 185;
+  --ok: 77 182 166;
+  --ok-soft: 23 61 56;
+  --warn: 227 179 65;
+  --warn-soft: 58 50 22;
+  --bad: 240 107 87;
+  --bad-soft: 61 31 27;
+  --onstatus: 11 30 28;
+  --side: 14 42 39;
+  --side-fg: 241 230 224;
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body {
+  @apply bg-bg font-sans text-fg antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+h1, h2, h3, .font-display { font-family: Sora, Manrope, system-ui, sans-serif; letter-spacing: -0.02em; }
+:focus-visible { outline: 2px solid rgb(var(--hl)); outline-offset: 2px; }
+
+@layer components {
+  .card { @apply rounded-3xl bg-card text-fg shadow-soft ring-1 ring-line; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold transition active:scale-95 disabled:opacity-50; }
+  .btn-primary { @apply btn bg-primary text-primary-fg shadow-glow hover:bg-primary/90; }
+  .btn-ghost { @apply btn bg-muted text-fg hover:bg-accent; }
+  .input { @apply w-full rounded-2xl border border-line-input bg-card px-4 py-3 text-base text-fg outline-none transition placeholder:text-muted-fg/70 focus:border-hl focus:ring-2 focus:ring-hl/30; }
+  .label { @apply mb-1.5 block text-sm font-bold text-muted-fg; }
+}
+
+/* avatar: cor suave da pessoa no claro; no escuro, um véu da cor forte */
+.avatar { background: var(--soft); color: var(--strong); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--strong) 18%, transparent); }
+.dark .avatar { background: color-mix(in srgb, var(--strong) 28%, transparent); color: color-mix(in srgb, var(--strong) 35%, white); }
+
+.safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
