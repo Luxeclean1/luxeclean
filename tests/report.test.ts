@@ -48,3 +48,36 @@ test('datas e PDF', async () => {
   const bytes = await reportPdf(r, 'Gerado em 22/12/2026, 10:00');
   assert.equal(new TextDecoder().decode(bytes.slice(0, 5)), '%PDF-');
 });
+
+test('evolução: mês em andamento compara até o mesmo dia do mês anterior', () => {
+  const xs = [
+    pay('a1', 'a', 100, '2026-11-10T10:00:00Z'),
+    pay('a2', 'b', 100, '2026-11-25T10:00:00Z'), // depois do dia 22: fica de fora
+    pay('a3', 'a', 120, '2026-12-05T10:00:00Z'),
+    pay('a4', 'b', 30, '2026-12-06T10:00:00Z'),
+  ];
+  const r = buildReport(clients, xs, { kind: 'month', month: '2026-12' }, '2026-12-22', 'Europe/London');
+  assert.equal(r.evo.first, false);
+  assert.deepEqual([r.evo.received.before, r.evo.received.now, r.evo.received.pct], [100, 150, 50]);
+  assert.deepEqual([r.evo.payers.before, r.evo.payers.diff], [1, 1]);
+  assert.equal(r.evo.ticket.pct, -25);
+  assert.equal(r.evo.sentence, 'Recebemos £50.00 a mais que no mesmo período de novembro (+50%).');
+  assert.deepEqual(r.evo.bars.map((b) => b.label), ['jul', 'ago', 'set', 'out', 'nov', 'dez']);
+  assert.equal(r.evo.bars[4].value, 200); // a barra do mês mostra o mês inteiro
+  assert.equal(r.evo.bars[5].current, true);
+});
+
+test('evolução: mês fechado e 30 dias', () => {
+  const xs = [pay('b1', 'a', 200, '2026-10-03T10:00:00Z'), pay('b2', 'a', 150, '2026-11-03T10:00:00Z')];
+  const m = buildReport(clients, xs, { kind: 'month', month: '2026-11' }, '2026-12-22', 'Europe/London');
+  assert.equal(m.evo.sentence, 'Recebemos £50.00 a menos que em outubro (-25%).');
+  const d = buildReport(clients, [pay('c1', 'a', 80, '2026-11-10T10:00:00Z'), pay('c2', 'a', 80, '2026-12-10T10:00:00Z')], { kind: '30d' }, '2026-12-22', 'Europe/London');
+  assert.equal(d.evo.versus, 'os 30 dias anteriores');
+  assert.equal(d.evo.received.pct, 0);
+  assert.equal(d.evo.sentence, 'Recebemos o mesmo valor que nos 30 dias anteriores.');
+});
+
+test('evolução: sem histórico', () => {
+  const r = buildReport(clients, [pay('d1', 'a', 50, '2026-12-02T10:00:00Z')], { kind: 'month', month: '2026-12' }, '2026-12-22', 'Europe/London');
+  assert.equal(r.evo.first, true);
+});

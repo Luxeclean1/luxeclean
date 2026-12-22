@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import { fmtMoney, type Report } from './report';
+import { fmtMoney, type Change, type Report } from './report';
 
 /** Cores tiradas do relatório modelo da LuxeClean. */
 const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
@@ -15,6 +15,10 @@ const C = {
   line: hex('#e3d9c7'),
   total: hex('#f0e3cf'),
   foot: hex('#a09891'),
+  card: hex('#f5eee4'),
+  up: hex('#1e7a6f'),
+  down: hex('#c2301f'),
+  barOff: hex('#e6d8bf'),
 };
 
 /** Só caracteres que as fontes padrão do PDF conseguem escrever. */
@@ -66,6 +70,9 @@ export async function reportPdf(r: Report, generated: string, logo?: Uint8Array 
     y = 265;
   } else y = 250;
 
+  // evolução: cartão com frase, 3 flechas e mini gráfico dos últimos 6 meses
+  y = evolutionCard(page, y);
+
   const header = (p: PDFPage, top: number) => {
     p.drawRectangle({ x: X0, y: H - top - ROW, width: X1 - X0, height: ROW, color: C.head });
     const base = top + 17.5;
@@ -113,6 +120,89 @@ export async function reportPdf(r: Report, generated: string, logo?: Uint8Array 
     center(p, text, helv, 7.5, 809, C.foot);
   });
   return doc.save();
+
+  function rounded(p: PDFPage, x: number, yTop: number, w: number, h: number, r: number, color: ReturnType<typeof hex>) {
+    r = Math.max(0, Math.min(r, w / 2, h / 2));
+    p.drawSvgPath(`M ${r} 0 H ${w - r} Q ${w} 0 ${w} ${r} V ${h - r} Q ${w} ${h} ${w - r} ${h} H ${r} Q 0 ${h} 0 ${h - r} V ${r} Q 0 0 ${r} 0 Z`, { x, y: H - yTop, color });
+  }
+
+  function evolutionCard(p: PDFPage, top: number): number {
+    const e = r.evo;
+    const h = 150;
+    rounded(p, X0, top, X1 - X0, h, 10, C.card);
+    p.drawText('EVOLUÇÃO', { x: X0 + 16, y: H - (top + 20), size: 7.5, font: bold, color: C.note });
+    const vs = clean(e.first ? '' : `comparado com ${e.versus}`);
+    if (vs) p.drawText(vs, { x: X1 - 16 - helv.widthOfTextAtSize(vs, 7.5), y: H - (top + 20), size: 7.5, font: helv, color: C.foot });
+    // frase em destaque
+    let sentence = clean(e.sentence);
+    const maxW = X1 - X0 - 32;
+    while (italic.widthOfTextAtSize(sentence, 12.5) > maxW && sentence.length > 4) sentence = sentence.slice(0, -2) + '…';
+    p.drawText(sentence, { x: X0 + 16, y: H - (top + 40), size: 12.5, font: italic, color: C.title });
+
+    // 3 indicadores
+    const left = X0 + 8;
+    const areaW = 300;
+    if (e.first) {
+      center2(p, 'Primeiro período registrado', italic, 13, left + areaW / 2, top + 88, C.sub);
+      center2(p, 'A comparação aparece no próximo relatório.', helv, 8, left + areaW / 2, top + 104, C.foot);
+    } else {
+      const col = areaW / 3;
+      indicator(p, left + col * 0.5, top, e.received, 'Recebido', 'pct', `antes: ${fmtMoney(e.received.before, r.currency)}`);
+      indicator(p, left + col * 1.5, top, e.payers, 'Clientes que pagaram', 'diff', `antes: ${e.payers.before}`);
+      indicator(p, left + col * 2.5, top, e.ticket, 'Média por recebimento', 'pct', `antes: ${fmtMoney(e.ticket.before, r.currency)}`);
+    }
+
+    // mini gráfico
+    const cx0 = X0 + 318;
+    const cx1 = X1 - 18;
+    const cTop = top + 62;
+    const cBot = top + 124;
+    const gap = 7;
+    const bw = (cx1 - cx0 - gap * (e.bars.length - 1)) / e.bars.length;
+    const max = Math.max(...e.bars.map((b) => b.value), 1);
+    const maxI = e.bars.findIndex((b) => b.value === max);
+    e.bars.forEach((b, i) => {
+      const bh = b.value > 0 ? Math.max(3, ((cBot - cTop) * b.value) / max) : 1.5;
+      const x = cx0 + i * (bw + gap);
+      rounded(p, x, cBot - bh, bw, bh, 3, b.current ? C.gold : C.barOff);
+      const lab = clean(b.label);
+      p.drawText(lab, { x: x + (bw - helv.widthOfTextAtSize(lab, 7)) / 2, y: H - (cBot + 11), size: 7, font: b.current ? bold : helv, color: b.current ? C.headText : C.foot });
+      if (i === maxI && b.value > 0) {
+        const v = fmtMoney(b.value, r.currency);
+        const vw = helv.widthOfTextAtSize(v, 6.5);
+        const vx = Math.min(Math.max(x + (bw - vw) / 2, cx0 - 6), cx1 + 6 - vw);
+        p.drawText(v, { x: vx, y: H - (cBot - bh - 5), size: 6.5, font: helv, color: C.headText });
+      }
+    });
+    return top + h + 16;
+  }
+
+  function center2(p: PDFPage, text: string, font: PDFFont, size: number, cx: number, yTop: number, color: ReturnType<typeof hex>) {
+    text = clean(text);
+    p.drawText(text, { x: cx - font.widthOfTextAtSize(text, size) / 2, y: H - yTop, size, font, color });
+  }
+
+  function indicator(p: PDFPage, cx: number, top: number, c: Change, label: string, mode: 'pct' | 'diff', before: string) {
+    const sign = Math.sign(mode === 'pct' ? (c.pct ?? c.diff) : c.diff);
+    const color = sign > 0 ? C.up : sign < 0 ? C.down : C.note;
+    const num = mode === 'pct' ? (c.pct === null ? (c.diff ? 'novo' : '0%') : `${c.pct > 0 ? '+' : ''}${c.pct}%`) : `${c.diff > 0 ? '+' : ''}${c.diff}`;
+    const size = 17;
+    const tw = bold.widthOfTextAtSize(num, size);
+    const aw = 13;
+    const total = aw + 6 + tw;
+    const x = cx - total / 2;
+    const base = top + 86;
+    // flecha
+    if (sign > 0) p.drawSvgPath(`M ${aw / 2} 0 L ${aw} 11 L 0 11 Z`, { x, y: H - (base - 12.5), color });
+    else if (sign < 0) p.drawSvgPath(`M 0 0 L ${aw} 0 L ${aw / 2} 11 Z`, { x, y: H - (base - 12.5), color });
+    else {
+      p.drawRectangle({ x, y: H - (base - 8.5), width: aw, height: 2.2, color });
+      p.drawRectangle({ x, y: H - (base - 3.5), width: aw, height: 2.2, color });
+    }
+    p.drawText(num, { x: x + aw + 6, y: H - base, size, font: bold, color });
+    center2(p, label, bold, 7.5, cx, top + 102, C.headText);
+    center2(p, before, helv, 7, cx, top + 114, C.foot);
+  }
 
   function p_text(p: PDFPage, text: string, font: PDFFont, size: number, x: number, yTop: number, max: number) {
     let t = (text = clean(text));

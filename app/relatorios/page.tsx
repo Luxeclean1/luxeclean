@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Download, FileText, Loader2 } from 'lucide-react';
 import { useData } from '@/lib/data';
-import { buildReport, fmtMoney, generatedAt, monthName, type ReportPeriod } from '@/lib/report';
+import { buildReport, fmtMoney, generatedAt, monthName, type Change, type Report, type ReportPeriod } from '@/lib/report';
 import { shiftMonth } from '@/lib/evolution';
 import { HASH_ROUTER } from '@/lib/route';
 
@@ -126,6 +126,7 @@ export default function ReportsPage() {
             <span className="mt-3 h-px w-16" style={{ background: '#c2a36e', height: 1.5 }} />
             {r.note && <p className="mt-3 text-xs" style={{ color: '#947d53' }}>{r.note}</p>}
           </div>
+          <EvolutionBlock r={r} />
           <div className="mt-5 overflow-hidden text-sm" style={{ fontFamily: 'Helvetica, Arial, sans-serif' }}>
             <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 px-3 py-2.5 text-xs font-bold sm:gap-x-10" style={{ background: '#f2ebde', color: '#72613f' }}>
               <span>Cliente</span>
@@ -151,6 +152,87 @@ export default function ReportsPage() {
           </div>
         </motion.section>
       </AnimatePresence>
+    </div>
+  );
+}
+
+const PAPER = { card: '#f5eee4', gold: '#c2a36e', barOff: '#e6d8bf', head: '#72613f', foot: '#a09891', sub: '#766d64', up: '#1e7a6f', down: '#c2301f', neutral: '#947d53' };
+
+/** "Evolução": frase, 3 flechas e mini gráfico — igual ao PDF, com animação. */
+function EvolutionBlock({ r }: { r: Report }) {
+  const e = r.evo;
+  const [hover, setHover] = useState<number | null>(null);
+  const max = Math.max(...e.bars.map((b) => b.value), 1);
+  const shown = hover ?? e.bars.length - 1;
+  return (
+    <div className="mt-6 rounded-2xl p-4 sm:p-5" style={{ background: PAPER.card, fontFamily: 'Helvetica, Arial, sans-serif' }}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <span className="text-[11px] font-bold tracking-wider" style={{ color: PAPER.neutral }}>EVOLUÇÃO</span>
+        {!e.first && <span className="text-[11px]" style={{ color: PAPER.foot }}>comparado com {e.versus}</span>}
+      </div>
+      <p className="mt-1.5 text-base italic sm:text-lg" style={{ fontFamily: 'Times New Roman, Times, serif' }}>{e.sentence}</p>
+
+      <div className="mt-4 grid gap-5 sm:grid-cols-[1.7fr_1fr] sm:items-end">
+        {e.first ? (
+          <div className="py-4 text-center">
+            <p className="text-lg italic" style={{ fontFamily: 'Times New Roman, Times, serif', color: PAPER.sub }}>Primeiro período registrado</p>
+            <p className="text-xs" style={{ color: PAPER.foot }}>A comparação aparece no próximo relatório.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 gap-2">
+            <Indicator c={e.received} mode="pct" label="Recebido" before={`antes: ${fmtMoney(e.received.before, r.currency)}`} i={0} />
+            <Indicator c={e.payers} mode="diff" label="Clientes que pagaram" before={`antes: ${e.payers.before}`} i={1} />
+            <Indicator c={e.ticket} mode="pct" label="Média por recebimento" before={`antes: ${fmtMoney(e.ticket.before, r.currency)}`} i={2} />
+          </div>
+        )}
+        <div>
+          <p className="mb-1 h-4 text-right text-[11px] font-semibold tabular-nums" style={{ color: PAPER.head }}>
+            {e.bars[shown].label}: {fmtMoney(e.bars[shown].value, r.currency)}
+          </p>
+          <div className="flex h-20 items-end gap-1.5" onMouseLeave={() => setHover(null)}>
+            {e.bars.map((b, i) => (
+              <button key={b.month} type="button" aria-label={`${b.label}: ${fmtMoney(b.value, r.currency)}`} onMouseEnter={() => setHover(i)} onClick={() => setHover(hover === i ? null : i)} className="flex h-full flex-1 items-end">
+                <motion.span
+                  className="block w-full rounded-[4px]"
+                  style={{ background: b.current || hover === i ? PAPER.gold : PAPER.barOff }}
+                  initial={{ height: 0 }}
+                  animate={{ height: `${b.value > 0 ? Math.max(4, (b.value / max) * 100) : 2}%` }}
+                  transition={{ delay: 0.1 + i * 0.05, duration: 0.5, ease: 'easeOut' }}
+                />
+              </button>
+            ))}
+          </div>
+          <div className="mt-1 flex gap-1.5">
+            {e.bars.map((b, i) => (
+              <span key={b.month} className={`flex-1 text-center text-[10px] ${b.current ? 'font-bold' : ''}`} style={{ color: b.current ? PAPER.head : PAPER.foot }}>{b.label}</span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Indicator({ c, mode, label, before, i }: { c: Change; mode: 'pct' | 'diff'; label: string; before: string; i: number }) {
+  const sign = Math.sign(mode === 'pct' ? (c.pct ?? c.diff) : c.diff);
+  const color = sign > 0 ? PAPER.up : sign < 0 ? PAPER.down : PAPER.neutral;
+  const num = mode === 'pct' ? (c.pct === null ? (c.diff ? 'novo' : '0%') : `${c.pct > 0 ? '+' : ''}${c.pct}%`) : `${c.diff > 0 ? '+' : ''}${c.diff}`;
+  return (
+    <div className="text-center">
+      <div className="flex items-center justify-center gap-1.5">
+        <motion.span initial={{ scale: 0, y: sign > 0 ? 8 : sign < 0 ? -8 : 0 }} animate={{ scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 380, damping: 14, delay: 0.15 + i * 0.1 }} aria-hidden>
+          {sign > 0 ? (
+            <svg width="16" height="14" viewBox="0 0 16 14"><path d="M8 0 L16 14 L0 14 Z" fill={color} /></svg>
+          ) : sign < 0 ? (
+            <svg width="16" height="14" viewBox="0 0 16 14"><path d="M0 0 L16 0 L8 14 Z" fill={color} /></svg>
+          ) : (
+            <svg width="16" height="14" viewBox="0 0 16 14"><rect y="3" width="16" height="3" fill={color} /><rect y="9" width="16" height="3" fill={color} /></svg>
+          )}
+        </motion.span>
+        <span className="text-xl font-bold tabular-nums sm:text-2xl" style={{ color }}>{num}</span>
+      </div>
+      <p className="mt-1 text-[11px] font-bold leading-tight" style={{ color: PAPER.head }}>{label}</p>
+      <p className="text-[10px] tabular-nums" style={{ color: PAPER.foot }}>{before}</p>
     </div>
   );
 }
