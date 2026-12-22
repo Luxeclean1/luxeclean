@@ -11,6 +11,7 @@ import { receivedMonth } from '@/lib/summary';
 import { HASH_ROUTER, navIntent } from '@/lib/route';
 import { HashViews } from '@/components/HashViews';
 import { Avatar } from '@/components/ui';
+import { MiniEvolution } from '@/components/MiniEvolution';
 import type { Currency } from '@/lib/types';
 
 export default function Page() {
@@ -71,6 +72,9 @@ function Overview() {
 
       {/* 1. o que entra HOJE */}
       <TodayHero list={todayList} recToday={total(recToday)} recTodayCount={recToday.length} lateTotal={total(late)} lateCount={late.length} cur={cur} />
+
+      {/* 1b. olhada rápida na evolução mês a mês (leva para a aba Evolução) */}
+      <MiniEvolution />
 
       {/* 2. um card só: o mês ou os próximos 30 dias, cada pedaço clicável */}
       <Outlook
