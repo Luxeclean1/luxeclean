@@ -8,6 +8,7 @@ import HistoryPage from '@/app/historico/page';
 import SettingsPage from '@/app/config/page';
 import PaymentsPage from '@/app/pagamentos/page';
 import EvolutionPage from '@/app/evolucao/page';
+import ReportsPage from '@/app/relatorios/page';
 
 export function HashViews({ today }: { today: React.ReactNode }) {
   const h = useHash();
@@ -19,6 +20,7 @@ export function HashViews({ today }: { today: React.ReactNode }) {
   if (h === 'calendario') return <CalendarPage />;
   if (h === 'historico') return <HistoryPage />;
   if (h === 'evolucao') return <EvolutionPage />;
+  if (h === 'relatorios') return <ReportsPage />;
   if (h === 'config') return <SettingsPage />;
   return <>{today}</>;
 }

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion, type PanInfo } from 'framer-motion';
-import { CalendarDays, History, Home, Pin, PinOff, Settings, Sparkles, Users, Undo2, Wallet, TrendingUp } from 'lucide-react';
+import { CalendarDays, History, Home, Pin, PinOff, Settings, Sparkles, Users, Undo2, Wallet, TrendingUp, FileText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useData } from '@/lib/data';
 import { bucketOf } from '@/lib/schedule';
@@ -21,6 +21,7 @@ const NAV = [
   { href: '/calendario', label: 'Calendário', icon: CalendarDays },
   { href: '/historico', label: 'Histórico', icon: History },
   { href: '/evolucao', label: 'Evolução', icon: TrendingUp },
+  { href: '/relatorios', label: 'Relatórios', icon: FileText },
   { href: '/config', label: 'Ajustes', icon: Settings },
 ];
 
