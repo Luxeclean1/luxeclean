@@ -28,6 +28,7 @@ export default function ReportsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [openAll, setOpenAll] = useState(false);
+  const [pickFor, setPickFor] = useState<Kind | null>(null); // lista para escolher o que baixar
   const [last30, setLast30] = useState(false);
   const [projected, setProjected] = useState(false);
   const [team, setTeam] = useState<Team>({ state: hasServer ? 'loading' : 'off', payments: [] });
@@ -183,13 +184,13 @@ export default function ReportsPage() {
         <Side
           title="Entradas" hint="Clientes" icon={<ArrowDownLeft size={18} />} value={b.incoming.total} cur={b.currency}
           tint="text-ok" soft="bg-ok-soft" solid="bg-ok" open={open === 'in'} onToggle={() => setOpen(open === 'in' ? null : 'in')}
-          button="Baixar entradas" state={state(keyOf('receipts', period))} onDownload={() => download('receipts', period)}
+          button="Relatórios de entradas" onPick={() => setPickFor('receipts')}
         />
         {hasTeam && (
           <Side
             title="Saídas" hint="Equipe" icon={<ArrowUpRight size={18} />} value={b.outgoing.total} cur={b.currency}
             tint="text-bad" soft="bg-bad-soft" solid="bg-bad" open={open === 'out'} onToggle={() => setOpen(open === 'out' ? null : 'out')}
-            button="Baixar saídas" state={state(keyOf('team', period))} onDownload={() => download('team', period)}
+            button="Relatórios de saídas" onPick={() => setPickFor('team')}
           />
         )}
       </div>
@@ -214,20 +215,45 @@ export default function ReportsPage() {
         <motion.button
           whileHover={{ y: -2 }}
           whileTap={{ scale: 0.98 }}
-          onClick={() => download('final', period)}
-          disabled={!!busy}
-          className="mt-4 flex w-full items-center gap-4 rounded-3xl bg-primary p-4 text-left text-primary-fg shadow-soft disabled:opacity-70"
+          onClick={() => setPickFor('final')}
+          className="mt-4 flex w-full items-center gap-4 rounded-3xl bg-primary p-4 text-left text-primary-fg shadow-soft"
         >
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15"><FileText size={22} /></span>
           <span className="flex-1">
             <span className="block font-display text-lg font-bold">Relatório final</span>
-            <span className="block text-sm text-primary-fg/75">Entradas, saídas e resultado</span>
+            <span className="block text-sm text-primary-fg/75">Escolha o mês para baixar</span>
           </span>
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-hl text-hl-fg shadow-glow">
-            <DownloadIcon state={state(keyOf('final', period))} />
-          </span>
+          <ChevronRight size={22} className="shrink-0" />
         </motion.button>
       )}
+
+      <Sheet open={pickFor !== null} onClose={() => setPickFor(null)} title={pickFor ? TITLES[pickFor] : ''}>
+        {pickFor && (
+          <ul className="-mx-1 max-h-[60vh] divide-y divide-line overflow-y-auto">
+            {[...months.map((m) => ({ kind: 'month', month: m }) as ReportPeriod), { kind: '30d' } as ReportPeriod].map((p) => {
+              const label = p.kind === 'month' ? monthName(p.month) : 'Últimos 30 dias';
+              const key = keyOf(pickFor, p);
+              return (
+                <li key={key} className="flex items-center gap-3 px-2 py-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{label}</span>
+                    <PeriodTotal kind={pickFor} period={p} clients={clients} payments={payments} team={team.payments} today={today} tz={tz} cur={cur} hasTeam={hasTeam} />
+                  </span>
+                  <motion.button
+                    whileTap={{ scale: 0.9 }}
+                    onClick={() => download(pickFor, p)}
+                    disabled={!!busy}
+                    aria-label={`Baixar ${label}`}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition ${state(key) === 'done' ? 'bg-ok text-onstatus' : 'bg-accent text-primary'}`}
+                  >
+                    <DownloadIcon state={state(key)} />
+                  </motion.button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Sheet>
 
       <Sheet open={openAll} onClose={() => setOpenAll(false)} title="Todos os meses">
         <ul className="-mx-1 max-h-[60vh] divide-y divide-line overflow-y-auto">
@@ -235,7 +261,7 @@ export default function ReportsPage() {
             <li key={m}>
               <button onClick={() => pick(m)} className="flex w-full items-center justify-between rounded-xl px-2 py-3 text-left transition hover:bg-accent">
                 <span className="font-semibold">{monthName(m)}</span>
-                <MonthTotal m={m} hasTeam={hasTeam} clients={clients} payments={payments} team={team.payments} today={today} tz={tz} cur={cur} />
+                <PeriodTotal kind={hasTeam ? 'final' : 'receipts'} period={{ kind: 'month', month: m }} hasTeam={hasTeam} clients={clients} payments={payments} team={team.payments} today={today} tz={tz} cur={cur} />
               </button>
             </li>
           ))}
@@ -311,9 +337,9 @@ function Verdict({ inValue, outValue, cur, projecting, canProject, pending, onPr
   );
 }
 
-function Side({ title, hint, icon, value, cur, tint, soft, solid, open, onToggle, button, state, onDownload }: {
+function Side({ title, hint, icon, value, cur, tint, soft, solid, open, onToggle, button, onPick }: {
   title: string; hint: string; icon: React.ReactNode; value: number; cur: Parameters<typeof money>[1]; tint: string; soft: string; solid: string;
-  open: boolean; onToggle: () => void; button: string; state: 'idle' | 'busy' | 'done'; onDownload: () => void;
+  open: boolean; onToggle: () => void; button: string; onPick: () => void;
 }) {
   return (
     <div className="card flex flex-col rounded-3xl p-3 shadow-soft">
@@ -330,12 +356,11 @@ function Side({ title, hint, icon, value, cur, tint, soft, solid, open, onToggle
       </button>
       <motion.button
         whileTap={{ scale: 0.96 }}
-        onClick={onDownload}
-        disabled={state === 'busy'}
+        onClick={onPick}
         aria-label={button}
         className={`mt-3 flex items-center justify-center gap-2 rounded-2xl px-2 py-3 text-sm font-bold text-onstatus ${solid}`}
       >
-        <DownloadIcon state={state} /> Baixar
+        Escolher mês <ChevronRight size={16} />
       </motion.button>
     </div>
   );
@@ -343,16 +368,21 @@ function Side({ title, hint, icon, value, cur, tint, soft, solid, open, onToggle
 
 const keyOf = (kind: Kind, p: ReportPeriod) => `${kind}:${p.kind === 'month' ? p.month : '30d'}`;
 
-function MonthTotal({ m, hasTeam, clients, payments, team, today, tz, cur }: {
-  m: string; hasTeam: boolean; team: TeamPayment[]; today: string; tz: string;
+const TITLES: Record<Kind, string> = { receipts: 'Baixar entradas', team: 'Baixar saídas', final: 'Baixar relatório final' };
+
+function PeriodTotal({ kind, period, hasTeam, clients, payments, team, today, tz, cur }: {
+  kind: Kind; period: ReportPeriod; hasTeam: boolean; team: TeamPayment[]; today: string; tz: string;
   clients: Parameters<typeof buildBalance>[0]; payments: Parameters<typeof buildBalance>[1]; cur: Parameters<typeof buildReport>[5];
 }) {
-  const inc = buildReport(clients, payments, { kind: 'month', month: m }, today, tz, cur);
-  const left = (Math.round(inc.total * 100) - Math.round(buildTeamReport(team, { kind: 'month', month: m }, today, tz).total * 100)) / 100;
-  if (!hasTeam) return <span className="text-sm text-muted-fg">{money(inc.total, inc.currency)}</span>;
+  const inc = buildReport(clients, payments, period, today, tz, cur).total;
+  const out = hasTeam ? buildTeamReport(team, period, today, tz).total : 0;
+  if (kind === 'receipts') return <span className="block text-sm text-muted-fg">{money(inc, 'GBP')}</span>;
+  if (kind === 'team') return <span className="block text-sm text-muted-fg">{money(out, 'GBP')}</span>;
+  if (inc === 0 && out > 0) return <span className="block text-sm text-warn">faltam as entradas</span>;
+  const left = (Math.round(inc * 100) - Math.round(out * 100)) / 100;
   return (
-    <span className={`text-sm font-semibold ${left < 0 ? 'text-bad' : 'text-ok'}`}>
-      {left < 0 ? 'faltou' : 'sobrou'} {money(Math.abs(left), inc.currency)}
+    <span className={`block text-sm font-semibold ${left < 0 ? 'text-bad' : 'text-ok'}`}>
+      {left < 0 ? 'faltou' : 'sobrou'} {money(Math.abs(left), 'GBP')}
     </span>
   );
 }
