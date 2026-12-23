@@ -5,6 +5,7 @@ name: luxeclean
 services:
   app:
     build: .
+    image: luxeclean-app
     restart: unless-stopped
     env_file: .env
     environment:

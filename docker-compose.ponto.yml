@@ -1,0 +1,28 @@
+# Liga o app ao banco do sistema de ponto (ativado por deploy/conectar-ponto.sh).
+# O app NÃO entra na rede do ponto (os dois têm um serviço chamado "app"): quem entra é só
+# este repasse, que leva a conexão até o banco. A senha continua sendo exigida pelo banco.
+services:
+  app:
+    image: luxeclean-app
+    depends_on:
+      ponto-leitura:
+        condition: service_started
+  ponto-leitura:
+    image: luxeclean-app
+    pull_policy: never
+    restart: unless-stopped
+    command:
+      - node
+      - -e
+      - >-
+        const net=require('net');
+        net.createServer(c=>{const s=net.connect(5432,process.env.ALVO);
+        c.on('error',()=>s.destroy());s.on('error',()=>c.destroy());c.pipe(s).pipe(c)}).listen(5432)
+    environment:
+      ALVO: ${PONTO_DB_CONTAINER:-luxeclean-ponto-db-1}
+    networks: [default, ponto]
+
+networks:
+  ponto:
+    external: true
+    name: luxeclean-ponto_default
