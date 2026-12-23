@@ -13,6 +13,7 @@ import { hasServer, hasSupabase, supabase } from '@/lib/store';
 import { WhatsAppConnect } from '@/components/WhatsAppConnect';
 import { PinSetup } from '@/components/PinSetup';
 import { Sheet } from '@/components/ui';
+import { InstallApp } from '@/components/InstallApp';
 import type { Settings } from '@/lib/types';
 
 export default function SettingsPage() {
@@ -59,6 +60,8 @@ export default function SettingsPage() {
     <div className="max-w-2xl">
       <h1 className="mb-5 text-3xl font-bold">Ajustes</h1>
 
+      <InstallApp />
+
       <div className="card mb-4 space-y-5 p-5">
         <Row icon={<Bell size={20} />} title="Notificações" text={perm === 'granted' ? 'Ativadas: o app avisa no dia de cada recebimento.' : perm === 'denied' ? 'Bloqueadas no navegador. Libere nas configurações do site.' : perm === 'unsupported' ? 'Este navegador não tem notificações. No iPhone, instale o app na tela de início primeiro.' : 'Receba um aviso no dia de cada recebimento.'}>
           {perm === 'default' && (
@@ -83,7 +86,7 @@ export default function SettingsPage() {
                 <span className="flex items-center gap-1.5 text-xs font-bold text-muted-fg">{r.icon} {r.label}</span>
                 <input
                   type="time"
-                  className="w-full min-w-0 bg-transparent font-display text-xl font-bold tabular-nums outline-none"
+                  className="w-full min-w-0 bg-transparent font-display text-base font-bold tabular-nums outline-none sm:text-xl"
                   value={s[r.key]}
                   onChange={(e) => e.target.value && update({ [r.key]: e.target.value } as Partial<Settings>)}
                   aria-label={`Lembrete da ${r.label.toLowerCase()}`}

@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   description: 'Controle simples de recebimentos de clientes',
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'LuxeClean', statusBarStyle: 'default' },
-  icons: { icon: '/icon-192.png', apple: '/icon-192.png' },
+  icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
 };
 
 export const viewport: Viewport = {

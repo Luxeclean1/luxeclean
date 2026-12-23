@@ -85,7 +85,7 @@ export function PinPad({
       </motion.div>
       <p className={`mb-4 h-5 text-center text-sm font-semibold ${error ? 'text-hl' : 'opacity-0'}`} role="alert">{error || '.'}</p>
 
-      <div className="mx-auto grid max-w-[264px] grid-cols-3 gap-3.5">
+      <div className="mx-auto grid max-w-[264px] grid-cols-3 gap-3.5 [@media(max-height:740px)]:max-w-[216px] [@media(max-height:740px)]:gap-2.5">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
           <Key key={d} dark={dark} onClick={() => press(d)} disabled={disabled} label={d}>{d}</Key>
         ))}

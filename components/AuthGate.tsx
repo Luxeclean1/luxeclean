@@ -47,10 +47,10 @@ type PinInfo = { pinSet: boolean; pinLength: number; lockedFor: number };
 
 function Screen({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-primary px-6 py-10 text-primary-fg">
+    <div className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-primary px-6 py-10 text-primary-fg [@media(max-height:740px)]:py-4">
       <motion.div aria-hidden className="pointer-events-none absolute -top-40 left-1/2 h-[420px] w-[420px] -translate-x-1/2 rounded-full bg-hl/20 blur-3xl" animate={{ scale: [1, 1.12, 1], opacity: [0.6, 0.9, 0.6] }} transition={{ duration: 7, repeat: Infinity, ease: 'easeInOut' }} />
       <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }} className="relative w-full max-w-xs">
-        <div className="mb-8 flex flex-col items-center gap-3">
+        <div className="mb-8 flex flex-col items-center gap-3 [@media(max-height:740px)]:mb-3">
           <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white/10 shadow-glow"><Sparkles size={28} /></span>
           <span className="font-display text-2xl font-bold">LuxeClean</span>
         </div>

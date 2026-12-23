@@ -12,6 +12,7 @@ import { HASH_ROUTER, navIntent } from '@/lib/route';
 import { HashViews } from '@/components/HashViews';
 import { Avatar } from '@/components/ui';
 import { MiniEvolution } from '@/components/MiniEvolution';
+import { InstallApp } from '@/components/InstallApp';
 import type { Currency } from '@/lib/types';
 
 export default function Page() {
@@ -69,6 +70,7 @@ function Overview() {
     <div className="mx-auto max-w-5xl">
       <p className="text-sm font-semibold text-muted-fg">{capitalize(dateLong(today))}</p>
       <h1 className="mb-6 text-3xl font-bold">Resumo</h1>
+      <InstallApp dismissible />
 
       {/* 1. o que entra HOJE */}
       <TodayHero list={todayList} recToday={total(recToday)} recTodayCount={recToday.length} lateTotal={total(late)} lateCount={late.length} cur={cur} />

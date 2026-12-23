@@ -1,5 +1,5 @@
 // Service worker simples: deixa o app instalável e abre a última versão sem internet.
-const CACHE = 'luxeclean-v2';
+const CACHE = 'luxeclean-v3';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/'])).then(() => self.skipWaiting()));
 });
