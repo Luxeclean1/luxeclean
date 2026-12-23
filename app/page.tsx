@@ -7,7 +7,7 @@ import { AlertTriangle, ArrowUpRight, CalendarClock, CalendarRange, CheckCircle2
 import { useData } from '@/lib/data';
 import { personVars } from '@/lib/colors';
 import { addDays, capitalize, dateBR, dateLong, endOfMonth, money, monthKey, relativeLabel, todayIn } from '@/lib/schedule';
-import { forecast, total, type Entry } from '@/lib/forecast';
+import { forecast, repeatLate, total, type Entry } from '@/lib/forecast';
 import { receivedMonth } from '@/lib/summary';
 import { HASH_ROUTER, navIntent } from '@/lib/route';
 import { HashViews } from '@/components/HashViews';
@@ -74,7 +74,7 @@ function Overview() {
       <InstallApp dismissible />
 
       {/* 1. o que entra HOJE */}
-      <TodayHero list={todayList} recToday={total(recToday)} recTodayCount={recToday.length} lateTotal={total(late)} lateCount={late.length} cur={cur} />
+      <TodayHero list={todayList} recToday={total(recToday)} recTodayCount={recToday.length} lateTotal={total(late)} lateCount={late.length} repeat={repeatLate(late.map((e) => ({ client_id: e.client.id, name: e.client.name, amount: e.amount })))} cur={cur} />
 
       {/* 1b. olhada rápida na evolução mês a mês (leva para a aba Evolução) */}
       <MiniEvolution />
@@ -325,8 +325,8 @@ function AnimatePresenceSwap({ k, children }: { k: string; children: React.React
 }
 
 /** Destaque do topo: o que entra hoje. Zerado = tela calma. */
-function TodayHero({ list, recToday, recTodayCount, lateTotal, lateCount, cur }: {
-  list: Entry[]; recToday: number; recTodayCount: number; lateTotal: number; lateCount: number; cur: Currency;
+function TodayHero({ list, recToday, recTodayCount, lateTotal, lateCount, repeat, cur }: {
+  list: Entry[]; recToday: number; recTodayCount: number; lateTotal: number; lateCount: number; repeat: ReturnType<typeof repeatLate>; cur: Currency;
 }) {
   const v = total(list);
   const empty = list.length === 0;
@@ -379,6 +379,21 @@ function TodayHero({ list, recToday, recTodayCount, lateTotal, lateCount, cur }:
           <motion.span className="h-2 w-2 rounded-full bg-bad" animate={{ opacity: [1, 0.2, 1] }} transition={{ duration: 1.4, repeat: Infinity }} />
           Também há {money(lateTotal, cur)} em atraso ({lateCount})
           <ArrowUpRight size={14} />
+        </Go>
+      )}
+      {repeat.length > 0 && (
+        <Go to="pagamentos" seg="late" label="Ver quem deve mais de uma vez" className="mt-1 flex items-start gap-3 rounded-2xl bg-bad-soft p-3 text-sm text-bad transition hover:brightness-95">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <b className="block">Atrasado mais de uma vez</b>
+            {repeat.slice(0, 3).map((r) => (
+              <span key={r.id} className="mt-1 flex justify-between gap-3">
+                <span className="truncate">{r.name}: faltam {r.n}</span>
+                <b className="tabular-nums">{money(r.total, cur)}</b>
+              </span>
+            ))}
+            {repeat.length > 3 && <span className="mt-1 block font-bold">Ver mais {repeat.length - 3}</span>}
+          </span>
         </Go>
       )}
     </motion.div>

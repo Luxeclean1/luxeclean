@@ -3,8 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Client, ClientInput, Payment, Settings } from './types';
 import { DEFAULT_SETTINGS, TIMEZONE } from './types';
+import { lastRow, missingDates, resumePlan } from './catchup';
 import { recolor } from './colors';
-import { effectiveDate, nextDueDate, normalizeFirstDate, todayIn } from './schedule';
+import { normalizeFirstDate, todayIn } from './schedule';
 import { hasServer, hasSupabase, localStore, newId, serverStore, supabaseStore, type Store } from './store';
 
 export interface Toast {
@@ -136,10 +137,9 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const putClient = (c: Client) => setClients((xs) => upsert(xs, c));
   const putPayment = (p: Payment) => setPayments((xs) => upsert(xs, p));
-  const openPaymentOf = (clientId: string) =>
-    ref.current.payments
-      .filter((p) => p.client_id === clientId && p.status !== 'received')
-      .sort((a, b) => effectiveDate(a).localeCompare(effectiveDate(b)))[0];
+  const paymentsOf = (clientId: string) => ref.current.payments.filter((p) => p.client_id === clientId);
+  /** Lançamentos que faltam: um por vencimento, até haver um em aberto de hoje em diante. */
+  const missing = (c: Client, rows: Payment[]) => missingDates(c, rows, todayIn(TIMEZONE)).map((d) => newPayment(c, d));
 
   const addClient = useCallback(
     async (input: ClientInput) => {
@@ -153,11 +153,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
         created_at: new Date().toISOString(),
       };
       const p: Payment = newPayment(c, first);
+      const rows = [p, ...missing(c, [p])];
+      c.next_due_date = rows[rows.length - 1].due_date;
       putClient(c);
-      putPayment(p);
+      rows.forEach(putPayment);
       await persist(async () => {
         await store.saveClient(c);
-        await store.savePayment(p);
+        for (const r of rows) await store.savePayment(r);
       });
       toast({ text: `${c.name} cadastrado`, tone: 'success' });
     },
@@ -170,21 +172,31 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (!old) return;
       const first = normalizeFirstDate(input.first_due_date, input.freq_type, input.freq_value);
       const c: Client = { ...old, ...input, first_due_date: first, status: old.status };
-      const open = openPaymentOf(id);
-      let p: Payment | undefined;
-      if (open) {
-        p = { ...open, amount: c.amount, currency: c.currency };
-        // trocou a data do primeiro recebimento: o recebimento em aberto passa a ser nessa data
-        if (first !== old.first_due_date) {
-          p = { ...p, due_date: first, postponed_to: null, status: 'pending' };
-          c.next_due_date = first;
-        }
+      // o valor novo vale daqui para a frente: quem já devia continua devendo o valor antigo.
+      // Se o cliente ainda não pagou nada, é correção de cadastro e vale para tudo.
+      const t = todayIn(TIMEZONE);
+      const mine = paymentsOf(id);
+      const fresh = !mine.some((r) => r.status === 'received');
+      let rows = mine.map((r) => (r.status !== 'received' && (fresh || r.due_date >= t) ? { ...r, amount: c.amount, currency: c.currency } : r));
+      const next = lastRow(rows.filter((r) => r.status !== 'received'));
+      let gone: Payment[] = [];
+      // trocou a data: o próximo recebimento passa a ser nela; os atrasados anteriores continuam
+      if (next && first !== old.first_due_date) {
+        gone = rows.filter((r) => r.status !== 'received' && r.id !== next.id && r.due_date >= first);
+        rows = rows
+          .filter((r) => !gone.includes(r))
+          .map((r) => (r.id === next.id ? { ...r, due_date: first, postponed_to: null, status: 'pending' as const } : r));
       }
+      rows = [...rows, ...missing(c, rows)];
+      c.next_due_date = lastRow(rows)?.due_date ?? c.next_due_date;
+      const changed = rows.filter((r) => r.status !== 'received');
       putClient(c);
-      if (p) putPayment(p);
+      if (gone.length) setPayments((xs) => xs.filter((x) => !gone.some((g) => g.id === x.id)));
+      changed.forEach(putPayment);
       await persist(async () => {
         await store.saveClient(c);
-        if (p) await store.savePayment(p);
+        for (const g of gone) await store.deletePayment(g.id);
+        for (const r of changed) await store.savePayment(r);
       });
       toast({ text: 'Alterações salvas', tone: 'success' });
     },
@@ -197,17 +209,11 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       if (!old) return;
       const c: Client = { ...old, status: paused ? 'paused' : 'active' };
       let p: Payment | undefined;
-      const open = openPaymentOf(id);
-      if (!paused && open) {
-        // ao reativar, pula os períodos em que o cliente ficou pausado
-        const t = todayIn(TIMEZONE);
-        let d = effectiveDate(open);
-        let guard = 0;
-        while (d < t && guard++ < 1000) d = nextDueDate(d, c);
-        if (d !== effectiveDate(open)) {
-          p = { ...open, due_date: d, postponed_to: null, status: 'pending' };
-          c.next_due_date = d;
-        }
+      // ao reativar, pula os períodos em que o cliente ficou pausado
+      const plan = paused ? null : resumePlan(c, paymentsOf(id), todayIn(TIMEZONE));
+      if (plan) {
+        p = plan.move ? { ...plan.move, due_date: plan.date, postponed_to: null, status: 'pending' } : newPayment(c, plan.date);
+        c.next_due_date = plan.date;
       }
       putClient(c);
       if (p) putPayment(p);
@@ -237,26 +243,26 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       const c = p && ref.current.clients.find((x) => x.id === p.client_id);
       if (!p || !c) return;
       const received: Payment = { ...p, status: 'received', received_at: new Date().toISOString() };
-      // regra 1: a próxima data conta a partir do vencimento original
-      const next = nextDueDate(p.due_date, c);
-      const nextPayment = newPayment(c, next);
-      const updatedClient: Client = { ...c, next_due_date: next };
+      // a próxima data conta a partir do vencimento; se ainda há vencimentos lançados à frente, não cria outro
+      const rows = paymentsOf(c.id).map((x) => (x.id === p.id ? received : x));
+      const added = missing({ ...c, status: 'active' }, rows);
+      const updatedClient: Client = { ...c, next_due_date: lastRow([...rows, ...added])?.due_date ?? c.next_due_date };
       putPayment(received);
-      putPayment(nextPayment);
+      added.forEach(putPayment);
       putClient(updatedClient);
       await persist(async () => {
         await store.savePayment(received);
-        await store.savePayment(nextPayment);
+        for (const a of added) await store.savePayment(a);
         await store.saveClient(updatedClient);
       });
       toast({
         text: `Recebido de ${c.name}`,
         tone: 'success',
         undo: () => {
-          setPayments((xs) => upsert(xs.filter((x) => x.id !== nextPayment.id), p));
+          setPayments((xs) => upsert(xs.filter((x) => !added.some((a) => a.id === x.id)), p));
           putClient(c);
           persist(async () => {
-            await store.deletePayment(nextPayment.id);
+            for (const a of added) await store.deletePayment(a.id);
             await store.savePayment(p);
             await store.saveClient(c);
           });
@@ -342,7 +348,7 @@ function upsert<T extends { id: string }>(xs: T[], item: T): T[] {
   return copy;
 }
 
-function newPayment(c: Client, due: string): Payment {
+export function newPayment(c: Client, due: string): Payment {
   return {
     id: newId(),
     client_id: c.id,

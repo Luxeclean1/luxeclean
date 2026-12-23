@@ -1,4 +1,5 @@
 import type { Client, Currency, Payment } from './types';
+import { lastRow } from './catchup';
 import { addDays, bucketOf, effectiveDate, nextDueDate, occurrencesBetween } from './schedule';
 
 export type EntryKind = 'late' | 'open' | 'projected';
@@ -29,8 +30,12 @@ export function forecast(clients: Client[], payments: Payment[], today: string, 
     const late = bucketOf(p, today) === 'late';
     if (late) out.push({ key: p.id, date: eff, client: c, amount: p.amount, currency: p.currency, kind: 'late', payment: p });
     else if (eff <= end) out.push({ key: p.id, date: eff, client: c, amount: p.amount, currency: p.currency, kind: 'open', payment: p });
-    for (const d of occurrencesBetween(c, nextDueDate(p.due_date, c), today, end)) {
-      if (!late && d === eff) continue;
+  }
+  // próximas datas: contam a partir do último vencimento lançado de cada cliente
+  for (const c of active.values()) {
+    const last = lastRow(payments.filter((p) => p.client_id === c.id));
+    if (!last) continue;
+    for (const d of occurrencesBetween(c, nextDueDate(last.due_date, c), today, end)) {
       out.push({ key: `${c.id}:${d}`, date: d, client: c, amount: c.amount, currency: c.currency, kind: 'projected' });
     }
   }
@@ -38,3 +43,13 @@ export function forecast(clients: Client[], payments: Payment[], today: string, 
 }
 
 export const total = (xs: { amount: number }[]) => Math.round(xs.reduce((a, x) => a + x.amount, 0) * 100) / 100;
+
+/** Clientes com mais de um pagamento atrasado, quem deve mais vezes primeiro. */
+export function repeatLate<T extends { client_id: string; name: string; amount: number }>(rows: T[]): { id: string; name: string; n: number; total: number }[] {
+  const by = new Map<string, T[]>();
+  for (const r of rows) by.set(r.client_id, [...(by.get(r.client_id) ?? []), r]);
+  return [...by.entries()]
+    .filter(([, rs]) => rs.length > 1)
+    .map(([id, rs]) => ({ id, name: rs[0].name, n: rs.length, total: total(rs) }))
+    .sort((a, b) => b.n - a.n || b.total - a.total);
+}

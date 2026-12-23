@@ -1,6 +1,7 @@
-import { pool, getSettings, migrate } from './db';
+import { catchUp, pool, getSettings, migrate } from './db';
 import * as wa from './evolution';
 import { dateBR, effectiveDate, money, todayIn } from '../schedule';
+import { repeatLate } from '../forecast';
 import { londonHM } from '../notify-time';
 import type { Client, Payment } from '../types';
 import { TIMEZONE } from '../types';
@@ -30,11 +31,30 @@ async function dueToday(today: string): Promise<Row[]> {
 /** Opções da enquete, na ordem das respostas 1, 2 e 3. */
 export const POLL_OPTIONS = ['✅ Sim, recebi', '❌ Não recebi', '⏰ Adiar 1 dia'] as const;
 
-export function questionText(p: Row, today: string): string {
+export function questionText(p: Row, today: string, owes = 0): string {
   const eff = effectiveDate(p);
   const when = eff < today ? `venceu ${dateBR(eff)}` : 'vence hoje';
-  return `💰 ${p.name} · ${money(p.amount, p.currency)} (${when}). Já recebeu?`;
+  return `💰 ${p.name} · ${money(p.amount, p.currency)} (${when}). Já recebeu?${owes > 1 && eff < today ? ` Deve ${owes} pagamentos.` : ''}`;
 }
+
+/** Uma pergunta por cliente: o atrasado mais antigo e, se houver, o de hoje. Evita uma fila enorme. */
+export function toAsk<T extends Payment>(rows: T[], today: string): T[] {
+  const seen = new Set<string>();
+  return rows.filter((p) => {
+    if (effectiveDate(p) >= today) return true;
+    if (seen.has(p.client_id)) return false;
+    seen.add(p.client_id);
+    return true;
+  });
+}
+
+/** Recebeu um atrasado e ainda deve outro: a próxima pergunta é sobre ele. */
+export async function queueNextLate(clientId: string, day: string, slot: string) {
+  const today = todayIn(TIMEZONE);
+  const p = (await dueToday(today)).find((x) => x.client_id === clientId && effectiveDate(x) < today);
+  if (p) await pool.query('insert into wa_questions (payment_id, day, slot) values ($1, $2, $3) on conflict do nothing', [p.id, day, slot]);
+}
+
 
 /** Manda a próxima pergunta da fila, se nenhuma estiver esperando resposta. */
 export async function sendNext(today = todayIn(TIMEZONE)): Promise<boolean> {
@@ -54,7 +74,7 @@ export async function sendNext(today = todayIn(TIMEZONE)): Promise<boolean> {
     await pool.query(`update wa_questions set status = 'skipped' where id = $1`, [q.rows[0].id]);
     return sendNext(today);
   }
-  const msgId = await wa.sendPoll(s.admin_whatsapp, questionText(p, today), [...POLL_OPTIONS]);
+  const msgId = await wa.sendPoll(s.admin_whatsapp, questionText(p, today, rows.filter((x) => x.client_id === p.client_id && effectiveDate(x) < today).length), [...POLL_OPTIONS]);
   await pool.query(`update wa_questions set status = 'sent', wa_message_id = $2, sent_at = now() where id = $1`, [q.rows[0].id, msgId]);
   return true;
 }
@@ -76,19 +96,25 @@ export async function tick(now = new Date()) {
   // perguntas antigas sem resposta dão lugar às novas
   await pool.query(`update wa_questions set status = 'skipped' where status in ('queued', 'sent')`);
 
+  await catchUp(undefined, today);
   const rows = await dueToday(today);
   if (!rows.length) return;
-  for (const p of rows) {
+  for (const p of toAsk(rows, today)) {
     await pool.query(
       `insert into wa_questions (payment_id, day, slot) values ($1, $2, $3) on conflict do nothing`,
       [p.id, today, slot],
     );
   }
   const total = rows.reduce((a, p) => a + p.amount, 0);
-  const late = rows.filter((p) => effectiveDate(p) < today).length;
+  const lates = rows.filter((p) => effectiveDate(p) < today);
+  const late = lates.length;
+  const repeat = repeatLate(lates);
+  const warn = repeat.length
+    ? `\n\n⚠️ *Atrasados mais de uma vez:*\n${repeat.slice(0, 15).map((r) => `• ${r.name}: ${r.n} pagamentos, ${money(r.total, rows[0].currency)}`).join('\n')}${repeat.length > 15 ? `\n• e mais ${repeat.length - 15}` : ''}\n`
+    : '';
   await wa.sendText(
     s.admin_whatsapp,
-    `${slot < '12:00' ? 'Bom dia' : 'Boa tarde'}! ☀️ *LuxeClean*\n${rows.length} ${rows.length === 1 ? 'recebimento' : 'recebimentos'} para conferir hoje (${money(Math.round(total * 100) / 100, rows[0].currency)})${late ? `, ${late} em atraso` : ''}.\nVou perguntar um de cada vez: é só tocar na opção.`,
+    `${slot < '12:00' ? 'Bom dia' : 'Boa tarde'}! ☀️ *LuxeClean*\n${rows.length} ${rows.length === 1 ? 'recebimento' : 'recebimentos'} para conferir hoje (${money(Math.round(total * 100) / 100, rows[0].currency)})${late ? `, ${late} em atraso` : ''}.${warn}\nVou perguntar um de cada vez: é só tocar na opção.`,
   );
   await sendNext(today);
 

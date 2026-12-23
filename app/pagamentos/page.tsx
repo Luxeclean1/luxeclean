@@ -3,9 +3,9 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Check, CheckCheck, Clock, X } from 'lucide-react';
+import { Check, CheckCheck, ChevronDown, Clock, X } from 'lucide-react';
 import { useData } from '@/lib/data';
-import { addDays, capitalize, dateBR, diffDays, freqLabel, money, relativeLabel } from '@/lib/schedule';
+import { addDays, dateBR, diffDays, freqLabel, money, relativeLabel } from '@/lib/schedule';
 import { forecast, total, type Entry } from '@/lib/forecast';
 import { navIntent } from '@/lib/route';
 import { PostponeSheet } from '@/components/PaymentCard';
@@ -96,13 +96,15 @@ export default function PaymentsPage() {
               </motion.span>
               <p className="font-bold">{seg === 'late' ? 'Nada atrasado' : 'Nada para este período'}</p>
             </div>
+          ) : seg === 'late' ? (
+            <LateList entries={list} />
           ) : (
             <div className="space-y-6">
               {groups.map(([date, entries], gi) => (
                 <section key={date} className="sm:grid sm:grid-cols-[64px_1fr] sm:gap-3">
                   {/* data */}
                   <div className="relative hidden pt-1 text-center sm:block">
-                    <p className={`font-display text-2xl font-bold leading-none ${date === today ? 'text-hl' : seg === 'late' ? 'text-bad' : ''}`}>{date.slice(8)}</p>
+                    <p className={`font-display text-2xl font-bold leading-none ${date === today ? 'text-hl' : ''}`}>{date.slice(8)}</p>
                     <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-muted-fg">
                       {new Date(`${date}T12:00:00Z`).toLocaleDateString('pt-BR', { weekday: 'short', timeZone: 'UTC' }).replace('.', '')}
                     </p>
@@ -111,8 +113,8 @@ export default function PaymentsPage() {
                   <div>
                     <p className="mb-2 flex items-center justify-between text-xs font-bold text-muted-fg">
                       <span>
-                        <span className={`mr-1.5 font-display text-sm sm:hidden ${date === today ? 'text-hl' : seg === 'late' ? 'text-bad' : 'text-fg'}`}>{dateBR(date)}</span>
-                        {seg === 'late' ? capitalize(relativeLabel(date, today).toLowerCase()) : relativeLabel(date, today)}
+                        <span className={`mr-1.5 font-display text-sm sm:hidden ${date === today ? 'text-hl' : 'text-fg'}`}>{dateBR(date)}</span>
+                        {relativeLabel(date, today)}
                       </span>
                       <span className="tabular-nums">{money(total(entries), cur)}</span>
                     </p>
@@ -129,6 +131,50 @@ export default function PaymentsPage() {
             </div>
           )}
         </motion.div>
+      </AnimatePresence>
+    </div>
+  );
+}
+
+/** Atrasados por cliente: quem deve mais de um aparece uma vez, com a conta; tocar abre cada vencimento. */
+function LateList({ entries }: { entries: Entry[] }) {
+  const { settings } = useData();
+  const [open, setOpen] = useState<string | null>(null);
+  const by = new Map<string, Entry[]>();
+  for (const e of entries) by.set(e.client.id, [...(by.get(e.client.id) ?? []), e]);
+  return (
+    <div className="space-y-2">
+      <AnimatePresence mode="popLayout" initial={false}>
+        {[...by.entries()].map(([id, es], i) => {
+          if (es.length === 1) return <Row key={es[0].key} e={es[0]} i={i} />;
+          const c = es[0].client;
+          const isOpen = open === id;
+          return (
+            <motion.div layout="position" key={id} exit={{ opacity: 0 }} className="relative overflow-hidden rounded-2xl border border-line bg-card shadow-soft">
+              <span className="absolute inset-y-0 left-0 w-1 bg-bad" />
+              <button onClick={() => setOpen(isOpen ? null : id)} aria-expanded={isOpen} className="flex min-h-[64px] w-full items-center gap-3 p-3 pl-4 text-left transition hover:bg-accent">
+                <Avatar name={c.name} color={c.color} size={38} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold">{c.name}</span>
+                  <span className="block truncate text-xs font-bold text-bad">Faltam {es.length} pagamentos</span>
+                </span>
+                <span className="font-display text-base font-bold tabular-nums text-bad">{money(total(es), settings.default_currency)}</span>
+                <ChevronDown size={18} className={`shrink-0 text-muted-fg transition ${isOpen ? 'rotate-180' : ''}`} />
+              </button>
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
+                    <div className="space-y-2 bg-accent p-3 pl-4">
+                      <AnimatePresence mode="popLayout" initial={false}>
+                        {es.map((e, k) => <Row key={e.key} e={e} i={k} />)}
+                      </AnimatePresence>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          );
+        })}
       </AnimatePresence>
     </div>
   );
@@ -179,7 +225,7 @@ function Row({ e, i }: { e: Entry; i: number }) {
       <div className={`min-w-0 flex-1 ${projected ? 'opacity-60' : ''}`}>
         <p className="truncate text-sm font-bold">{e.client.name}</p>
         <p className="truncate text-xs text-muted-fg">
-          {late ? <span className="font-bold text-bad">{daysLate === 1 ? '1 dia de atraso' : `${daysLate} dias de atraso`}</span> : freqLabel(e.client)}
+          {late ? <span className="font-bold text-bad">{daysLate === 0 ? 'Venceu hoje' : `Venceu ${dateBR(e.date)}, há ${daysLate} ${daysLate === 1 ? 'dia' : 'dias'}`}</span> : freqLabel(e.client)}
           {p?.status === 'postponed' && ' · adiado'}
           {projected && ' · previsto'}
         </p>

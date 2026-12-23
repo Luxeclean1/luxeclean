@@ -215,8 +215,11 @@ function Profile({ c, payments, today, tz, onEdit, onPause, onDelete }: {
   const received = payments.filter((p) => p.status === 'received').sort((a, b) => (b.received_at ?? '').localeCompare(a.received_at ?? ''));
   const open = payments.filter((p) => p.status !== 'received').sort((a, b) => effectiveDate(a).localeCompare(effectiveDate(b)))[0];
   const totalRec = Math.round(received.reduce((a, p) => a + p.amount, 0) * 100) / 100;
-  const late = open && c.status === 'active' && bucketOf(open, today) === 'late';
-  const next = open ? effectiveDate(open) : c.next_due_date;
+  const lates = c.status === 'active' ? payments.filter((p) => p.status !== 'received' && bucketOf(p, today) === 'late') : [];
+  const late = lates.length > 0;
+  const upcoming = payments.filter((p) => p.status !== 'received' && bucketOf(p, today) !== 'late').map(effectiveDate).sort()[0];
+  const next = upcoming ?? c.next_due_date;
+  const since = open ? diffDays(today, effectiveDate(open)) : 0;
   const last = received[0];
   const onTime = received.length ? Math.round((received.filter((p) => p.received_at && todayIn(tz, new Date(p.received_at)) <= p.due_date).length / received.length) * 100) : null;
 
@@ -233,7 +236,7 @@ function Profile({ c, payments, today, tz, onEdit, onPause, onDelete }: {
               c.status === 'paused' ? 'bg-muted text-muted-fg' : late ? 'bg-bad-soft text-bad' : 'bg-ok-soft text-ok'
             }`}>
               <motion.span className="h-1.5 w-1.5 rounded-full bg-current" animate={late ? { opacity: [1, 0.2, 1] } : {}} transition={{ duration: 1.4, repeat: Infinity }} />
-              {c.status === 'paused' ? 'Pausado' : late ? `Atrasado há ${diffDays(today, next)} ${diffDays(today, next) === 1 ? 'dia' : 'dias'}` : 'Em dia'}
+              {c.status === 'paused' ? 'Pausado' : late ? (lates.length > 1 ? `Deve ${lates.length} pagamentos, ${money(Math.round(lates.reduce((a, p) => a + p.amount, 0) * 100) / 100, c.currency)}` : `Atrasado há ${since} ${since === 1 ? 'dia' : 'dias'}`) : 'Em dia'}
             </span>
           </div>
         </div>

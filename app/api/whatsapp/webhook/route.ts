@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'crypto';
 import { pool, getSettings, migrate } from '@/lib/server/db';
 import * as wa from '@/lib/server/evolution';
 import { confirmReceived, markNotReceived, postponeOneDay } from '@/lib/server/actions';
-import { POLL_OPTIONS, sendNext } from '@/lib/server/reminders';
+import { POLL_OPTIONS, queueNextLate, sendNext } from '@/lib/server/reminders';
 import { json } from '@/lib/server/http';
 import { dateBR, money, todayIn } from '@/lib/schedule';
 import { TIMEZONE } from '@/lib/types';
@@ -73,7 +73,7 @@ export async function POST(req: Request) {
           : `select * from wa_questions where status = 'sent' and sent_at > now() - interval '20 hours' and $1::text is not null order by sent_at desc limit 1`,
         [quoted || today],
       )
-    ).rows[0] as { id: number; payment_id: string; status: string } | undefined;
+    ).rows[0] as { id: number; payment_id: string; status: string; day: string; slot: string } | undefined;
 
     const ans = pollAns ?? answerOf(text);
     if (!q) continue;
@@ -88,7 +88,8 @@ export async function POST(req: Request) {
     let reply = '';
     if (ans === 1) {
       const r = await confirmReceived(q.payment_id);
-      reply = r ? `✅ Registrado: recebido de *${r.c.name}* (${money(r.p.amount, r.p.currency)}).${'next' in r && r.next ? ` Próximo: ${dateBR(r.next)}.` : ''}` : '';
+      reply = r ? `✅ Registrado: recebido de *${r.c.name}* (${money(r.p.amount, r.p.currency)}).${'late' in r && r.late ? ` Ainda ${r.late === 1 ? 'falta 1 atrasado' : `faltam ${r.late} atrasados`}.` : 'next' in r && r.next ? ` Próximo: ${dateBR(r.next)}.` : ''}` : '';
+      if (r) await queueNextLate(r.c.id, q.day, q.slot);
     } else if (ans === 2) {
       const r = await markNotReceived(q.payment_id);
       reply = r ? `❌ Não recebido: *${r.c.name}* foi para *Atrasados* no app.` : '';

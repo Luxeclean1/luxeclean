@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useData } from '@/lib/data';
+import { lastRow } from '@/lib/catchup';
 import { personVars } from '@/lib/colors';
 import { bucketOf, capitalize, daysInMonth, dateLong, effectiveDate, money, nextDueDate, occurrencesBetween } from '@/lib/schedule';
 import type { Client } from '@/lib/types';
@@ -46,14 +47,18 @@ export default function CalendarPage() {
       const eff = effectiveDate(p);
       const b = bucketOf(p, today);
       if (eff >= first && eff <= last) add(eff, { client: c, amount: p.amount, currency: p.currency, kind: b === 'late' ? 'late' : b === 'today' ? 'today' : 'upcoming' });
-      // próximas datas previstas pela frequência
-      const start = first > today ? first : today;
-      for (const d of occurrencesBetween(c, nextDueDate(p.due_date, c), start, last)) {
-        if (d !== eff) add(d, { client: c, amount: c.amount, currency: c.currency, kind: d === today ? 'today' : 'upcoming' });
+    }
+    // próximas datas previstas pela frequência, a partir do último vencimento lançado
+    const start = first > today ? first : today;
+    for (const c of clients) {
+      const row = c.status === 'active' ? lastRow(payments.filter((p) => p.client_id === c.id)) : undefined;
+      if (!row) continue;
+      for (const d of occurrencesBetween(c, nextDueDate(row.due_date, c), start, last)) {
+        add(d, { client: c, amount: c.amount, currency: c.currency, kind: d === today ? 'today' : 'upcoming' });
       }
     }
     return map;
-  }, [payments, clientById, first, last, today]);
+  }, [payments, clients, clientById, first, last, today]);
 
   if (!ready) return null;
 

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Client, ClientInput, FreqType } from '@/lib/types';
 import { useData } from '@/lib/data';
+import { missingDates } from '@/lib/catchup';
 import { nextColor } from '@/lib/colors';
 import { dateBR, money } from '@/lib/schedule';
 import { Avatar, Sheet } from './ui';
@@ -101,6 +102,10 @@ export function ClientFormSheet({ open, onClose, client }: { open: boolean; onCl
 
   const Err = ({ k }: { k: keyof FormState }) => (errors[k] ? <p className="mt-1.5 text-sm text-bad">{errors[k]}</p> : null);
 
+  // data no passado: avisa quantos vencimentos entram como atrasados
+  const past = !client && okDays && f.date && f.date < today
+    ? missingDates({ ...freqOf(f.freq, days, f.date), status: 'active' }, [{ due_date: f.date, status: 'pending' }], today).length
+    : 0;
   const label = f.freq === 'other' ? `a cada ${days} dias` : { daily: 'todo dia', weekly: 'toda semana', biweekly: 'de 15 em 15 dias', days30: 'de 30 em 30 dias', monthly: `todo dia ${Number(f.date.slice(8, 10))} do mês` }[f.freq];
 
   return (
@@ -164,6 +169,11 @@ export function ClientFormSheet({ open, onClose, client }: { open: boolean; onCl
           {okAmount && okDays && f.date && (
             <p className="mb-3 text-center text-sm text-muted-fg" aria-live="polite">
               <b className="text-fg">{money(amount, 'GBP')}</b> {label}, a partir de {dateBR(f.date)}
+            </p>
+          )}
+          {past > 0 && (
+            <p className="mb-3 text-center text-sm font-bold text-warn">
+              Essa data já passou: {past === 1 ? 'entra 1 pagamento atrasado' : `entram ${past} pagamentos atrasados`}.
             </p>
           )}
           <button type="submit" className="btn-primary w-full !py-4 !text-base">{client ? 'Salvar' : 'Adicionar cliente'}</button>

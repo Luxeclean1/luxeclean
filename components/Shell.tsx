@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { AnimatePresence, MotionConfig, motion, type PanInfo } from 'framer-motion';
 import { CalendarDays, History, Home, Pin, PinOff, Settings, Sparkles, Users, Undo2, Wallet, TrendingUp, FileText } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { repeatLate } from '@/lib/forecast';
 import { useData } from '@/lib/data';
 import { bucketOf } from '@/lib/schedule';
 import { notifyDueSlots } from '@/lib/notify';
@@ -92,6 +93,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
     [ready, payments, clientById, today],
   );
 
+  // quem deve mais de uma vez entra no aviso
+  const repeatText = useMemo(() => {
+    const lates = payments.flatMap((p) => {
+      const c = clientById.get(p.client_id);
+      return c?.status === 'active' && bucketOf(p, today) === 'late' ? [{ client_id: c.id, name: c.name, amount: p.amount }] : [];
+    });
+    const r = repeatLate(lates);
+    if (!r.length) return '';
+    return ` Atrasado mais de uma vez: ${r.slice(0, 3).map((x) => `${x.name} (${x.n})`).join(', ')}${r.length > 3 ? ` e mais ${r.length - 3}` : ''}.`;
+  }, [payments, clientById, today]);
+
   // lembretes do dia: manhã e tarde (horário de Londres), confere a cada minuto
   const { settings } = useData();
   useEffect(() => {
@@ -102,13 +114,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
         today,
         slots,
         'LuxeClean',
-        dueCount === 1 ? 'Você tem 1 recebimento para confirmar hoje.' : `Você tem ${dueCount} recebimentos para confirmar hoje.`,
+        (dueCount === 1 ? 'Você tem 1 recebimento para confirmar hoje.' : `Você tem ${dueCount} recebimentos para confirmar hoje.`) + repeatText,
       );
     };
     run();
     const t = setInterval(run, 60_000);
     return () => clearInterval(t);
-  }, [ready, dueCount, today, settings.reminder_time, settings.reminder_time_pm]);
+  }, [ready, dueCount, repeatText, today, settings.reminder_time, settings.reminder_time_pm]);
 
   const isActive = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
 

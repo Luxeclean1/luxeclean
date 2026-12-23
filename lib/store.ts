@@ -1,7 +1,10 @@
 import { createClient as createSupabase, type SupabaseClient } from '@supabase/supabase-js';
 import type { Client, Payment, Settings } from './types';
 import { DEFAULT_SETTINGS } from './types';
+import { TIMEZONE } from './types';
 import { buildDemoData } from './demo';
+import { missingDates } from './catchup';
+import { todayIn } from './schedule';
 
 /**
  * Camada de dados. O app só conversa com esta interface,
@@ -34,6 +37,19 @@ export function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+/** Vencimentos que passaram sem lançamento (no servidor próprio, quem faz isso é o servidor). */
+function catchUp(clients: Client[], payments: Payment[]): Payment[] {
+  const today = todayIn(TIMEZONE);
+  return clients.flatMap((c) => {
+    const dates = missingDates(c, payments.filter((p) => p.client_id === c.id), today);
+    if (dates.length) c.next_due_date = dates[dates.length - 1];
+    return dates.map((d) => ({
+      id: newId(), client_id: c.id, due_date: d, amount: c.amount, currency: c.currency, status: 'pending' as const,
+      received_at: null, postponed_to: null, source: 'app' as const, created_at: new Date().toISOString(),
+    }));
+  });
 }
 
 /* ---------- Modo demonstração: dados salvos no navegador ---------- */
@@ -75,6 +91,7 @@ export function localStore(): Store {
     mode: 'demo',
     async load() {
       const s = get();
+      s.payments.push(...catchUp(s.clients, s.payments));
       commit();
       return structuredClone(s);
     },
@@ -134,9 +151,13 @@ export function supabaseStore(): Store {
         settings = ins.data as Settings;
       }
       const { user_id: _u, ...cleanSettings } = settings as Settings & { user_id?: string };
+      const clients = (c.data ?? []).map(num) as Client[];
+      const payments = (p.data ?? []).map(num) as Payment[];
+      const added = catchUp(clients, payments);
+      if (added.length) check((await db.from('payments').upsert(added)).error);
       return {
-        clients: (c.data ?? []).map(num) as Client[],
-        payments: (p.data ?? []).map(num) as Payment[],
+        clients,
+        payments: [...payments, ...added],
         settings: cleanSettings,
       };
     },

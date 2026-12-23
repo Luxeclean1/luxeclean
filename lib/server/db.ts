@@ -1,6 +1,9 @@
 import { Pool, type PoolClient } from 'pg';
 import type { Client, Payment, Settings } from '../types';
 import { DEFAULT_SETTINGS, TIMEZONE } from '../types';
+import { randomUUID } from 'crypto';
+import { lastRow, missingDates } from '../catchup';
+import { todayIn } from '../schedule';
 
 /** Conexão com o PostgreSQL do VPS (DATABASE_URL no .env do servidor). */
 const g = globalThis as unknown as { __lcPool?: Pool; __lcMigrated?: Promise<void> };
@@ -65,6 +68,7 @@ const num = <T extends { amount: unknown }>(r: T) => ({ ...r, amount: Number(r.a
 
 export async function loadAll() {
   await migrate();
+  await catchUp().catch((e) => console.error('vencimentos', e));
   const [c, p, s] = await Promise.all([
     pool.query('select * from clients order by name'),
     pool.query('select * from payments'),
@@ -115,4 +119,45 @@ export async function deleteClient(id: string) {
 export async function deletePayment(id: string) {
   await migrate();
   await pool.query('delete from payments where id = $1', [id]);
+}
+
+/** Lança um vencimento, a não ser que o cliente já tenha um nessa data (dois aparelhos abertos não duplicam). */
+export async function insertDue(p: Payment): Promise<boolean> {
+  await migrate();
+  const db = await pool.connect();
+  try {
+    await db.query('begin');
+    await db.query('select 1 from clients where id = $1 for update', [p.client_id]);
+    const has = await db.query('select 1 from payments where client_id = $1 and due_date = $2 limit 1', [p.client_id, p.due_date]);
+    if (!has.rowCount) await savePayment(p, db);
+    await db.query('commit');
+    return !has.rowCount;
+  } catch (e) {
+    await db.query('rollback').catch(() => undefined);
+    throw e;
+  } finally {
+    db.release();
+  }
+}
+
+/** Cada vencimento que passou sem pagamento vira um atrasado próprio, e sempre fica um próximo em aberto. */
+export async function catchUp(clientId?: string, today = todayIn(TIMEZONE)) {
+  await migrate();
+  const cs = (await pool.query(`select * from clients where status = 'active' and ($1::text is null or id = $1)`, [clientId ?? null])).rows.map(num) as Client[];
+  if (!cs.length) return;
+  const rows = (await pool.query('select client_id, due_date, status from payments where client_id = any($1)', [cs.map((c) => c.id)])).rows as Pick<Payment, 'client_id' | 'due_date' | 'status'>[];
+  const by = new Map<string, typeof rows>();
+  for (const r of rows) by.set(r.client_id, [...(by.get(r.client_id) ?? []), r]);
+  for (const c of cs) {
+    const mine = by.get(c.id) ?? [];
+    const dates = missingDates(c, mine, today);
+    for (const d of dates) {
+      await insertDue({
+        id: randomUUID(), client_id: c.id, due_date: d, amount: c.amount, currency: c.currency, status: 'pending',
+        received_at: null, postponed_to: null, source: 'app', created_at: new Date().toISOString(),
+      });
+    }
+    const next = dates[dates.length - 1] ?? lastRow(mine)?.due_date;
+    if (next && next !== c.next_due_date) await pool.query('update clients set next_due_date = $2 where id = $1', [c.id, next]);
+  }
 }
