@@ -82,7 +82,7 @@ export default function SettingsPage() {
               { key: 'reminder_time', label: 'Manhã', icon: <Sunrise size={16} /> },
               { key: 'reminder_time_pm', label: 'Tarde', icon: <Sunset size={16} /> },
             ] as const).map((r) => (
-              <motion.label key={r.key} whileTap={{ scale: 0.98 }} className="flex cursor-pointer flex-col gap-1 rounded-2xl bg-accent p-3 ring-1 ring-line transition focus-within:ring-2 focus-within:ring-hl/50">
+              <motion.label key={r.key} whileTap={{ scale: 0.98 }} className="flex cursor-pointer flex-col gap-1 rounded-2xl bg-accent p-3 ring-1 ring-line transition focus-within:ring-2 focus-within:ring-hl">
                 <span className="flex items-center gap-1.5 text-xs font-bold text-muted-fg">{r.icon} {r.label}</span>
                 <input
                   type="time"

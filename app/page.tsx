@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowUpRight, CalendarClock, CalendarRange, CheckCircle2, Sun, Timer } from 'lucide-react';
 import { useData } from '@/lib/data';
+import { personVars } from '@/lib/colors';
 import { addDays, capitalize, dateBR, dateLong, endOfMonth, money, monthKey, relativeLabel, todayIn } from '@/lib/schedule';
 import { forecast, total, type Entry } from '@/lib/forecast';
 import { receivedMonth } from '@/lib/summary';
@@ -169,8 +170,8 @@ function Tile({ i, to, seg, label, icon, value, count, cur, entries, tone, pulse
               <motion.span
                 key={c.id}
                 title={c.name}
-                className="h-4 w-4 rounded-full ring-2 ring-white/80"
-                style={{ background: c.color }}
+                className="person-dot h-4 w-4 rounded-full ring-2 ring-white/80"
+                style={personVars(c.color)}
                 initial={{ scale: 0 }}
                 animate={{ scale: 1, transition: { delay: 0.3 + k * 0.05, ...spring } }}
               />
@@ -331,9 +332,9 @@ function TodayHero({ list, recToday, recTodayCount, lateTotal, lateCount, cur }:
   const empty = list.length === 0;
   return (
     <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="mb-4">
-      <Go to="pagamentos" seg="today" label="Ver recebimentos de hoje" className={`group relative block overflow-hidden rounded-3xl p-5 shadow-soft transition active:scale-[0.99] lg:p-7 ${empty ? 'bg-card ring-1 ring-line' : 'bg-hl text-hl-fg shadow-glow'}`}>
+      <Go to="pagamentos" seg="today" label="Ver recebimentos de hoje" className={`group relative block overflow-hidden rounded-3xl p-5 shadow-soft transition active:scale-[0.99] lg:p-7 ${empty ? 'bg-card ring-1 ring-line' : 'bg-side text-side-fg shadow-glow dark:ring-1 dark:ring-line'}`}>
         {!empty && (
-          <motion.span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10" animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }} />
+          <motion.span className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-hl/15" animate={{ scale: [1, 1.15, 1] }} transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }} />
         )}
         <div className="relative flex items-start justify-between gap-3">
           <div>
@@ -346,7 +347,7 @@ function TodayHero({ list, recToday, recTodayCount, lateTotal, lateCount, cur }:
                 Nada hoje
               </p>
             ) : (
-              <CountUp value={v} cur={cur} className="font-display text-4xl font-bold lg:text-5xl" />
+              <CountUp value={v} cur={cur} className="font-display text-4xl font-bold text-hl lg:text-5xl" />
             )}
             <p className={`mt-1 text-sm ${empty ? 'text-muted-fg' : 'opacity-90'}`}>
               {empty ? 'Nenhum cliente paga hoje.' : `${list.length} ${list.length === 1 ? 'cliente paga' : 'clientes pagam'} hoje`}
@@ -363,7 +364,7 @@ function TodayHero({ list, recToday, recTodayCount, lateTotal, lateCount, cur }:
                 key={e.key}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0, transition: { delay: 0.15 + i * 0.05 } }}
-                className="flex items-center gap-2 rounded-full bg-white/20 py-1 pl-1 pr-3 text-sm font-bold"
+                className="flex items-center gap-2 rounded-full bg-white/10 py-1 pl-1 pr-3 text-sm font-bold"
               >
                 <span className="rounded-[30%] bg-card"><Avatar name={e.client.name} color={e.client.color} size={26} /></span>
                 {e.client.name.split(' ')[0]}

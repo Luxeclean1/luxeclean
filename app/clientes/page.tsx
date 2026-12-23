@@ -4,6 +4,7 @@ import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Pause, Pencil, Play, Plus, Search, Trash2, Users, X } from 'lucide-react';
 import { useData } from '@/lib/data';
+import { personVars } from '@/lib/colors';
 import { bucketOf, dateBR, diffDays, effectiveDate, freqLabel, money, relativeLabel, todayIn } from '@/lib/schedule';
 import type { Client } from '@/lib/types';
 import { ClientFormSheet } from '@/components/ClientForm';
@@ -136,7 +137,7 @@ export default function ClientsPage() {
                   >
                     <motion.span animate={{ scale: active ? 1.12 : 1, opacity: active ? 1 : 0.6 }} transition={spring} className="relative rounded-[30%]">
                       <Avatar name={c.name} color={c.color} size={52} />
-                      {active && <motion.span layoutId="cl-ring" className="absolute -inset-1 rounded-[34%] border-2" style={{ borderColor: c.color }} transition={spring} />}
+                      {active && <motion.span layoutId="cl-ring" className="absolute -inset-1 rounded-[34%] border-2 border-hl" transition={spring} />}
                     </motion.span>
                     <span className={`w-full truncate text-center text-[11px] font-bold ${active ? 'text-fg' : 'text-muted-fg'}`}>{c.name.split(' ')[0]}</span>
                   </motion.button>
@@ -254,8 +255,8 @@ function Profile({ c, payments, today, tz, onEdit, onPause, onDelete }: {
               <motion.span
                 key={p.id}
                 title={`${dateBR(p.due_date)} · ${money(p.amount, p.currency)}`}
-                className="h-3 w-3 rounded-full"
-                style={{ background: c.color }}
+                className="person-dot h-3 w-3 rounded-full"
+                style={personVars(c.color)}
                 initial={{ scale: 0 }}
                 animate={{ scale: 1, transition: { delay: 0.1 + i * 0.03 } }}
               />

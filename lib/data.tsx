@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { Client, ClientInput, Payment, Settings } from './types';
 import { DEFAULT_SETTINGS, TIMEZONE } from './types';
+import { recolor } from './colors';
 import { effectiveDate, nextDueDate, normalizeFirstDate, todayIn } from './schedule';
 import { hasServer, hasSupabase, localStore, newId, serverStore, supabaseStore, type Store } from './store';
 
@@ -66,7 +67,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
 
   const reload = useCallback(async () => {
     const d = await store.load();
-    setClients(d.clients);
+    setClients(d.clients.map(recolor));
     setPayments(d.payments);
     setSettings({ ...DEFAULT_SETTINGS, ...d.settings, timezone: TIMEZONE });
     setToday(todayIn(TIMEZONE));
@@ -90,7 +91,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       busy = true;
       try {
         const d = await store.load();
-        setClients(d.clients);
+        setClients(d.clients.map(recolor));
         setPayments(d.payments);
       } catch {
         /* tenta de novo no próximo ciclo */

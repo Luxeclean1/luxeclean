@@ -4,52 +4,55 @@
 
 /* Paleta LuxeClean (canais RGB). Claro: */
 :root {
-  --bg: 238 224 217;        /* #EEE0D9 */
-  --fg: 14 53 50;           /* #0E3532 */
-  --card: 251 246 243;      /* #FBF6F3 */
-  --muted: 230 211 202;     /* #E6D3CA */
-  --muted-fg: 63 95 92;     /* #3F5F5C */
-  --accent: 244 233 227;    /* #F4E9E3 */
-  --primary: 17 81 77;      /* #11514D */
-  --primary-fg: 251 246 243;
-  --hl: 255 81 52;          /* #FF5134 */
-  --hl-fg: 255 255 255;
-  --line: 17 81 77;
-  --ok: 30 122 111;         /* #1E7A6F */
-  --ok-soft: 220 235 230;   /* #DCEBE6 */
-  --warn: 166 119 0;        /* #A67700 */
-  --warn-soft: 255 242 181; /* #FFF2B5 */
-  --bad: 194 48 31;         /* #C2301F */
-  --bad-soft: 248 224 220;
-  --onstatus: 252 252 252;  /* #FCFCFC */
-  --side: 17 81 77;         /* menu lateral */
-  --side-fg: 251 246 243;
+  --bg: 239 231 218;        /* marfim #EFE7DA */
+  --fg: 30 46 43;
+  --card: 250 245 240;      /* #FAF5F0, igual aos PDFs */
+  --muted: 228 218 200;
+  --muted-fg: 78 90 84;
+  --accent: 244 237 226;
+  --primary: 15 69 65;      /* petróleo profundo #0F4541 */
+  --primary-fg: 250 245 240;
+  --hl: 116 93 55;          /* bronze #745D37 */
+  --hl-fg: 253 249 242;
+  --line: 92 80 56;
+  --ok: 24 101 88;
+  --ok-soft: 221 233 224;
+  --warn: 146 66 14;
+  --warn-soft: 248 229 205;
+  --bad: 146 36 52;         /* granada #922434 */
+  --bad-soft: 245 223 217;
+  --onstatus: 253 249 242;
+  --side: 15 69 65;
+  --side-fg: 250 245 240;
   color-scheme: light;
 }
 /* Escuro: mesma ideia, à noite */
 .dark {
-  --bg: 11 30 28;
-  --fg: 241 230 224;
-  --card: 19 44 41;
-  --muted: 29 58 55;
-  --muted-fg: 163 189 185;
-  --accent: 26 53 50;
-  --primary: 93 179 168;
-  --primary-fg: 11 30 28;
-  --hl: 255 104 79;
-  --hl-fg: 255 255 255;
-  --line: 163 189 185;
-  --ok: 77 182 166;
-  --ok-soft: 23 61 56;
-  --warn: 227 179 65;
-  --warn-soft: 58 50 22;
-  --bad: 240 107 87;
-  --bad-soft: 61 31 27;
-  --onstatus: 11 30 28;
-  --side: 14 42 39;
-  --side-fg: 241 230 224;
+  --bg: 17 28 27;
+  --fg: 234 226 212;
+  --card: 26 40 38;
+  --muted: 44 60 57;
+  --muted-fg: 170 180 170;
+  --accent: 35 50 47;
+  --primary: 154 190 186;
+  --primary-fg: 13 28 26;
+  --hl: 201 180 134;
+  --hl-fg: 36 29 18;
+  --line: 178 176 156;
+  --ok: 98 184 160;
+  --ok-soft: 29 58 50;
+  --warn: 216 144 88;
+  --warn-soft: 62 46 28;
+  --bad: 222 130 128;
+  --bad-soft: 68 38 38;
+  --onstatus: 17 28 27;
+  --side: 20 35 33;
+  --side-fg: 234 226 212;
   color-scheme: dark;
 }
+/* sobre o petróleo, o dourado precisa ser claro (menu, PIN, Evolução) */
+.bg-side *, .bg-primary * { --hl: 203 178 126; --hl-fg: 36 29 18; }
+.dark .bg-primary * { --hl: 92 66 26; --hl-fg: 253 249 242; }
 
 html, body { height: 100%; }
 body {
@@ -64,13 +67,16 @@ h1, h2, h3, .font-display { font-family: Sora, Manrope, system-ui, sans-serif; l
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-3 text-sm font-bold transition active:scale-95 disabled:opacity-50; }
   .btn-primary { @apply btn bg-primary text-primary-fg shadow-glow hover:bg-primary/90; }
   .btn-ghost { @apply btn bg-muted text-fg hover:bg-accent; }
-  .input { @apply w-full rounded-2xl border border-line-input bg-card px-4 py-3 text-base text-fg outline-none transition placeholder:text-muted-fg/70 focus:border-hl focus:ring-2 focus:ring-hl/30; }
+  .input { @apply w-full rounded-2xl border border-line-input bg-card px-4 py-3 text-base text-fg outline-none transition placeholder:text-muted-fg/90 focus:border-hl focus:ring-2 focus:ring-hl/30; }
   .label { @apply mb-1.5 block text-sm font-bold text-muted-fg; }
 }
 
 /* avatar: cor suave da pessoa no claro; no escuro, um véu da cor forte */
 .avatar { background: var(--soft); color: var(--strong); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--strong) 18%, transparent); }
 .dark .avatar { background: color-mix(in srgb, var(--strong) 28%, transparent); color: color-mix(in srgb, var(--strong) 35%, white); }
+
+.person-dot { background: var(--strong); }
+.dark .person-dot { background: var(--dot); }
 
 .safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

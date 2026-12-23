@@ -38,7 +38,7 @@ const config: Config = {
       borderRadius: { DEFAULT: '1rem' },
       boxShadow: {
         soft: '0 1px 2px rgba(0,0,0,0.04), 0 8px 24px -12px rgba(0,0,0,0.08)',
-        glow: '0 10px 24px -12px rgba(17,81,77,0.55)',
+        glow: '0 10px 24px -12px rgba(15,69,65,0.45)',
       },
     },
   },

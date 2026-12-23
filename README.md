@@ -9,7 +9,7 @@ Web app simples para controlar os recebimentos de clientes. Funciona no celular,
 - Ao confirmar, a próxima data é calculada sozinha a partir do **vencimento** (pagar atrasado não empurra o calendário).
 - Frequências: diário, a cada X dias, semanal, quinzenal (15 dias) e mensal no dia X (dia 31 cai no último dia dos meses menores).
 - **Clientes**: busca, cadastro, edição, pausar/reativar e exclusão. Ao reativar, os períodos pausados são pulados.
-- **Calendário** mensal com bolinhas na cor de cada cliente. **Histórico** com filtro por cliente e por mês.
+- **Calendário** mensal com bolinhas na cor de cada cliente. **Histórico** só do que foi recebido: busca por nome, um mês por vez, uma linha por cliente (tocar abre as datas).
 - **Cobrar no WhatsApp**: abre o wa.me com a mensagem pronta.
 - Dois lembretes por dia (manhã e tarde, horário de Londres) nos dias com recebimento, quando o app está aberto.
 - Conferência do número de WhatsApp enquanto digita (arruma o 0 do começo e o +44). Modo escuro. Moedas R$, £ e US$.

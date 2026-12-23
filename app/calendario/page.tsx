@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useData } from '@/lib/data';
+import { personVars } from '@/lib/colors';
 import { bucketOf, capitalize, daysInMonth, dateLong, effectiveDate, money, nextDueDate, occurrencesBetween } from '@/lib/schedule';
 import type { Client } from '@/lib/types';
 import { Avatar } from '@/components/ui';
@@ -97,7 +98,7 @@ export default function CalendarPage() {
                   {Number(d.slice(8))}
                   <span className="mt-1 flex flex-wrap justify-center gap-0.5 px-1">
                     {es.slice(0, 4).map((e, j) => (
-                      <span key={j} className="h-1.5 w-1.5 rounded-full sm:h-2 sm:w-2" style={{ background: isSel ? '#fff' : e.client.color, opacity: e.kind === 'received' ? 0.45 : 1 }} />
+                      <span key={j} className={`h-1.5 w-1.5 rounded-full sm:h-2 sm:w-2 ${isSel ? 'bg-onstatus' : 'person-dot'}`} style={{ ...personVars(e.client.color), opacity: e.kind === 'received' ? 0.45 : 1 }} />
                     ))}
                   </span>
                 </button>

@@ -153,7 +153,7 @@ function Row({ e, i }: { e: Entry; i: number }) {
         startVelocity: 24,
         scalar: 0.75,
         ticks: 110,
-        colors: ['#FF5134', '#11514D', '#1A8656', '#7CB57D', '#5187AB'],
+        colors: ['#C2A36E', '#0F4541', '#E3D9C7', '#7FA898', '#745D37'],
         origin: { x: (r.left + r.width / 2) / window.innerWidth, y: (r.top + r.height / 2) / window.innerHeight },
       });
     }

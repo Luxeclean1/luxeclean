@@ -3,16 +3,7 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { useEffect } from 'react';
-
-/** Cores por pessoa da identidade LuxeClean: forte → suave. */
-export const PERSON_COLORS: Record<string, string> = {
-  '#007834': '#E2F9E6',
-  '#0465AF': '#E1F4FF',
-  '#714CA6': '#F5EDFF',
-  '#9B3B6E': '#FFE9F5',
-  '#905300': '#FFEFD8',
-  '#007A7C': '#D8FAF9',
-};
+import { personVars } from '@/lib/colors';
 
 /** Iniciais do nome sobre a cor da pessoa (ex.: "Ana Souza" → "AS"; "Dona Lúcia" → "DL"). */
 export function initials(name: string): string {
@@ -24,11 +15,10 @@ export function initials(name: string): string {
 }
 
 export function Avatar({ name, color, size = 44 }: { name: string; color: string; size?: number }) {
-  const soft = PERSON_COLORS[color.toUpperCase()] ?? `${color}26`;
   return (
     <span
       className="avatar inline-flex shrink-0 items-center justify-center rounded-[30%] font-display font-bold tracking-tight"
-      style={{ width: size, height: size, fontSize: Math.max(10, size * 0.36), ['--soft' as string]: soft, ['--strong' as string]: color }}
+      style={{ width: size, height: size, fontSize: Math.max(10, size * 0.36), ...personVars(color) }}
       aria-hidden="true"
     >
       {initials(name)}
