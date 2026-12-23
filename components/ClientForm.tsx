@@ -4,8 +4,6 @@ import { useEffect, useState } from 'react';
 import { CalendarClock, CalendarDays, CalendarRange, Repeat, Sun } from 'lucide-react';
 import type { Client, ClientInput, Currency, FreqType } from '@/lib/types';
 import { useData } from '@/lib/data';
-import { checkPhone, isUsable } from '@/lib/phone';
-import { PhoneField } from './PhoneField';
 import { Avatar, Sheet } from './ui';
 
 const FREQS: { value: FreqType; label: string; icon: React.ElementType }[] = [
@@ -19,7 +17,6 @@ export const COLORS = ['#007834', '#0465AF', '#714CA6', '#9B3B6E', '#905300', '#
 
 interface FormState {
   name: string;
-  whatsapp: string;
   amount: string;
   currency: Currency;
   freq_type: FreqType;
@@ -34,7 +31,6 @@ export function ClientFormSheet({ open, onClose, client }: { open: boolean; onCl
   const { addClient, updateClient, settings, today } = useData();
   const blank = (): FormState => ({
     name: '',
-    whatsapp: '',
     amount: '',
     currency: 'GBP',
     freq_type: 'weekly',
@@ -45,18 +41,15 @@ export function ClientFormSheet({ open, onClose, client }: { open: boolean; onCl
     emoji: '',
   });
   const [f, setF] = useState<FormState>(blank);
-  const [phoneInitial, setPhoneInitial] = useState('');
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
-    setPhoneInitial(client?.whatsapp ? checkPhone(client.whatsapp).display : '');
     setF(
       client
         ? {
             name: client.name,
-            whatsapp: client.whatsapp ?? '',
             amount: client.amount.toFixed(2),
             currency: client.currency,
             freq_type: client.freq_type,
@@ -86,10 +79,9 @@ export function ClientFormSheet({ open, onClose, client }: { open: boolean; onCl
     if (f.freq_type === 'every_x_days' && (!Number.isInteger(fv) || fv < 1 || fv > 365)) err.freq_value = 'Digite de 1 a 365 dias.';
     if (f.freq_type === 'monthly_day' && (!Number.isInteger(fv) || fv < 1 || fv > 31)) err.freq_value = 'Digite um dia de 1 a 31.';
     if (!f.first_due_date) err.first_due_date = 'Escolha a data.';
-    if (f.whatsapp && !isUsable(checkPhone(f.whatsapp))) err.whatsapp = 'Confira o número de WhatsApp.';
     if (Object.keys(err).length) {
       setErrors(err);
-      const ids: Partial<Record<keyof FormState, string>> = { name: 'name', amount: 'amount', first_due_date: 'first', whatsapp: 'wa' };
+      const ids: Partial<Record<keyof FormState, string>> = { name: 'name', amount: 'amount', first_due_date: 'first' };
       const firstKey = (Object.keys(err) as (keyof FormState)[])[0];
       const el = ids[firstKey] ? document.getElementById(ids[firstKey]!) : document.querySelector<HTMLElement>('[aria-label="Número de dias"],[aria-label="Dia do mês"]');
       el?.focus();
@@ -99,7 +91,7 @@ export function ClientFormSheet({ open, onClose, client }: { open: boolean; onCl
 
     const input: ClientInput = {
       name: f.name.trim(),
-      whatsapp: f.whatsapp ? checkPhone(f.whatsapp).value : null,
+      whatsapp: client?.whatsapp ?? null,
       amount: Math.round(amount * 100) / 100,
       currency: 'GBP',
       freq_type: f.freq_type,
@@ -176,18 +168,6 @@ export function ClientFormSheet({ open, onClose, client }: { open: boolean; onCl
         </div>
 
         <div>
-          <PhoneField
-            id="wa"
-            label={<>WhatsApp <span className="font-normal text-muted-fg">(opcional)</span></>}
-            initial={phoneInitial}
-            onValid={() => undefined}
-            onRaw={(raw) => set('whatsapp', raw)}
-            showTest={false}
-          />
-          <Err k="whatsapp" />
-        </div>
-
-        <div>
           <span className="label">Cor</span>
           <div className="flex flex-wrap gap-2">
             {COLORS.map((c) => (
@@ -198,7 +178,7 @@ export function ClientFormSheet({ open, onClose, client }: { open: boolean; onCl
 
         <div>
           <label className="label" htmlFor="notes">Observação <span className="font-normal text-muted-fg">(opcional)</span></label>
-          <textarea id="notes" rows={2} className="input resize-none" placeholder="Paga no Pix, prefere lembrete de manhã" value={f.notes} onChange={(e) => set('notes', e.target.value)} maxLength={300} />
+          <textarea id="notes" rows={2} className="input resize-none" placeholder="Paga por transferência" value={f.notes} onChange={(e) => set('notes', e.target.value)} maxLength={300} />
         </div>
 
         <button type="submit" className="btn-primary w-full py-4 text-base">{client ? 'Salvar alterações' : 'Cadastrar cliente'}</button>

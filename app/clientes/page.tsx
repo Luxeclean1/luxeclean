@@ -2,11 +2,10 @@
 
 import { AnimatePresence, motion, type PanInfo } from 'framer-motion';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, MessageCircle, Pause, Pencil, Play, Plus, Search, Trash2, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Pencil, Play, Plus, Search, Trash2, Users, X } from 'lucide-react';
 import { useData } from '@/lib/data';
 import { bucketOf, dateBR, diffDays, effectiveDate, freqLabel, money, relativeLabel, todayIn } from '@/lib/schedule';
 import type { Client } from '@/lib/types';
-import { chargeLink } from '@/lib/whatsapp/link';
 import { ClientFormSheet } from '@/components/ClientForm';
 import { Avatar, ConfirmSheet, EmptyState } from '@/components/ui';
 
@@ -217,7 +216,6 @@ function Profile({ c, payments, today, tz, onEdit, onPause, onDelete }: {
   const totalRec = Math.round(received.reduce((a, p) => a + p.amount, 0) * 100) / 100;
   const late = open && c.status === 'active' && bucketOf(open, today) === 'late';
   const next = open ? effectiveDate(open) : c.next_due_date;
-  const link = open ? chargeLink(c, open) : null;
   const last = received[0];
   const onTime = received.length ? Math.round((received.filter((p) => p.received_at && todayIn(tz, new Date(p.received_at)) <= p.due_date).length / received.length) * 100) : null;
 
@@ -269,16 +267,9 @@ function Profile({ c, payments, today, tz, onEdit, onPause, onDelete }: {
       {c.notes && <p className="px-5 pt-4 text-sm text-muted-fg">{c.notes}</p>}
 
       {/* ações */}
-      <div className="grid grid-cols-4 gap-2 p-5">
+      <div className="grid grid-cols-3 gap-2 p-5">
         <Action label="Editar" onClick={onEdit}><Pencil size={18} /></Action>
         <Action label={c.status === 'paused' ? 'Reativar' : 'Pausar'} onClick={onPause}>{c.status === 'paused' ? <Play size={18} /> : <Pause size={18} />}</Action>
-        {link ? (
-          <motion.a whileTap={{ scale: 0.9 }} href={link} target="_blank" rel="noreferrer" className="flex flex-col items-center gap-1 rounded-2xl bg-accent py-3 text-xs font-bold text-primary transition hover:bg-muted">
-            <MessageCircle size={18} /> Cobrar
-          </motion.a>
-        ) : (
-          <span className="flex flex-col items-center gap-1 rounded-2xl bg-accent py-3 text-xs font-bold text-muted-fg/50" title="Sem WhatsApp cadastrado"><MessageCircle size={18} /> Cobrar</span>
-        )}
         <Action label="Excluir" onClick={onDelete} danger><Trash2 size={18} /></Action>
       </div>
     </div>
