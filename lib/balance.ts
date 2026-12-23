@@ -36,6 +36,8 @@ export interface Balance {
   /** entrou - saiu */
   left: number;
   currency: Currency;
+  /** um dos lados está zerado: o resultado provavelmente está incompleto */
+  missing: 'in' | 'out' | null;
   fileName: string;
   /** últimos 6 meses, terminando no mês do relatório */
   months: { month: string; label: string; in: number; out: number; current: boolean }[];
@@ -94,7 +96,8 @@ export function buildBalance(clients: Client[], payments: Payment[], team: TeamP
     incoming,
     outgoing,
     left: (Math.round(incoming.total * 100) - Math.round(outgoing.total * 100)) / 100,
-    currency: incoming.currency,
+    currency: 'GBP', // a empresa trabalha só em libras; o ponto também
+    missing: incoming.total === 0 && outgoing.total > 0 ? 'in' : outgoing.total === 0 && incoming.total > 0 ? 'out' : null,
     fileName: period.kind === 'month' ? `LuxeClean - Entrada e Saida ${period.month}.pdf` : `LuxeClean - Entrada e Saida ultimos 30 dias ${today}.pdf`,
     months,
   };

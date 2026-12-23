@@ -161,6 +161,8 @@ export async function balancePdf(b: Balance, generated: string, logo?: Uint8Arra
   });
   const sentence =
     b.incoming.total === 0 && b.outgoing.total === 0 ? 'Sem movimento neste período.'
+    : b.missing === 'in' ? 'Atenção: nenhum recebimento lançado neste período.'
+    : b.missing === 'out' ? 'Atenção: nenhum pagamento à equipe neste período.'
     : b.left >= 0 ? `Depois de pagar a equipe, sobraram ${money(b.left)}.`
     : `A saída foi ${money(-b.left)} maior que a entrada.`;
   s.center(sentence, W / 2, s.y + 16, italic, 12.5);

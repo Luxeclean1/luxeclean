@@ -1,5 +1,5 @@
 // Service worker simples: deixa o app instalável e abre a última versão sem internet.
-const CACHE = 'luxeclean-v1';
+const CACHE = 'luxeclean-v2';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/'])).then(() => self.skipWaiting()));
 });
@@ -10,7 +10,9 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  // dados (/api) nunca ficam guardados no aparelho
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   // rede primeiro; se estiver sem internet, usa o que ficou guardado
   e.respondWith(
     fetch(req)

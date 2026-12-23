@@ -139,6 +139,11 @@ export default function ReportsPage() {
           <motion.div key={selected} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-4 text-center">
             <p className="text-sm text-muted-fg">{b.left < 0 ? 'Faltou' : 'Sobrou'}</p>
             <p className={`font-display text-5xl font-bold tracking-tight ${b.left < 0 ? 'text-bad' : 'text-ok'}`}>{money(Math.abs(b.left), b.currency)}</p>
+            {b.missing && (
+              <p className="mx-auto mt-2 max-w-xs rounded-xl bg-warn-soft px-3 py-2 text-xs">
+                {b.missing === 'in' ? 'Nenhum recebimento lançado neste mês: falta registrar para o resultado ficar certo.' : 'Nenhum pagamento à equipe registrado no ponto neste mês.'}
+              </p>
+            )}
           </motion.div>
         ) : (
           <div className="mt-4 rounded-xl bg-accent p-4 text-center text-sm">
