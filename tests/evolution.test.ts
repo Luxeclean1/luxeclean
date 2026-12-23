@@ -44,3 +44,13 @@ test('receita fixa por frequência', () => {
   assert.equal(monthlyValue(client('m', 500, 'monthly_day', '')), 500);
   assert.equal(shiftMonth('2026-01', -1), '2025-12');
 });
+
+test('previsto do mês pelo vencimento, contra o recebido', () => {
+  const cs = [client('c1', 100, 'monthly_day', '2026-06-01T09:00:00Z')];
+  // novembro: venciam 100, entrou 100 em nov + 100 atrasado de outubro
+  const late: Payment = { ...paid('o', 'c1', 100, '2026-10-10'), received_at: '2026-11-02T12:00:00Z' };
+  const ev = evolution(cs, [late, paid('n', 'c1', 100, '2026-11-10')], '2026-12-22', 'Europe/London', 6);
+  const nov = ev.months.find((m) => m.month === '2026-11')!;
+  assert.equal(nov.planned, 100);
+  assert.equal(nov.received, 200);
+});

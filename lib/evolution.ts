@@ -32,6 +32,8 @@ export interface MonthStat {
   received: number;
   /** só no mês atual: o que ainda deve entrar até o fim do mês (hoje + próximos dias) */
   expected: number;
+  /** o que estava previsto para o mês, pelo vencimento (no mês atual inclui as próximas datas) */
+  planned: number;
   payments: number;
   payers: number;
   newClients: number;
@@ -72,7 +74,11 @@ export function evolution(clients: Client[], payments: Payment[], today: string,
   // o que falta entrar no mês atual (de hoje até o último dia; atrasados ficam de fora)
   const end = lastDayOf(thisMonth);
   const days = Math.round((Date.parse(end) - Date.parse(today)) / 86_400_000) + 1;
-  const expected = total(forecast(clients, payments, today, days).filter((e) => e.kind !== 'late' && e.date <= end));
+  const ahead = forecast(clients, payments, today, days).filter((e) => e.kind !== 'late' && e.date <= end);
+  const expected = total(ahead);
+  const activeIds = new Set(clients.filter((c) => c.status === 'active').map((c) => c.id));
+  const dueIn = (month: string) =>
+    payments.filter((p) => p.due_date.slice(0, 7) === month && (p.status === 'received' || activeIds.has(p.client_id)));
 
   const span = Math.max(count, 7) + 2; // meses extras para a média móvel e o crescimento
   const all: MonthStat[] = Array.from({ length: span }, (_, i) => {
@@ -83,6 +89,7 @@ export function evolution(clients: Client[], payments: Payment[], today: string,
       month,
       received,
       expected: month === thisMonth ? expected : 0,
+      planned: total(month === thisMonth ? [...dueIn(month), ...ahead.filter((e) => e.kind === 'projected')] : dueIn(month)),
       payments: ps.length,
       payers: new Set(ps.map((p) => p.client_id)).size,
       newClients: clients.filter((c) => created(c) === month).length,

@@ -47,8 +47,8 @@ export default function EvolutionPage() {
 
   const t = TREND[ev.trend];
   const TIcon = t.icon;
-  const monthTotal = ev.current.received + ev.current.expected;
-  const pct = monthTotal > 0 ? Math.min(100, (ev.current.received / monthTotal) * 100) : 0;
+  const { planned, received } = ev.current;
+  const pct = planned > 0 ? Math.min(100, (received / planned) * 100) : 0;
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 pb-10">
@@ -78,13 +78,14 @@ export default function EvolutionPage() {
               <p className="font-display text-4xl font-bold tabular-nums"><Count value={ev.current.received} cur={cur} /></p>
             </div>
             <div className="text-right">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary-fg/70">Previsto até o fim do mês</p>
-              <p className="font-display text-xl font-bold tabular-nums"><Count value={monthTotal} cur={cur} /></p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary-fg/70">Previsto no mês</p>
+              <p className="font-display text-xl font-bold tabular-nums"><Count value={planned} cur={cur} /></p>
             </div>
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/15">
             <motion.div className="h-full rounded-full bg-hl" initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.8, ease: 'easeOut' }} />
           </div>
+          <VsPlan received={received} planned={planned} cur={cur} isCurrent dark />
         </div>
       </motion.section>
 
@@ -106,7 +107,7 @@ export default function EvolutionPage() {
 
         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-fg">
           <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-primary" /> Recebido</span>
-          <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm border border-dashed border-primary bg-primary/15" /> Previsto</span>
+          <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm border border-dashed border-primary bg-primary/15" /> Ainda a entrar</span>
           <span className="flex items-center gap-1.5"><i className="h-0.5 w-4 rounded bg-hl" /> Média de 3 meses</span>
         </div>
 
@@ -186,15 +187,16 @@ function MonthDetail({ m, prev, cur, isCurrent }: { m: MonthStat; prev?: MonthSt
         <div>
           <p className="text-sm font-semibold text-muted-fg">{monthLabel(m.month, 'long')}</p>
           <p className="font-display text-3xl font-bold tabular-nums">{money(m.received, cur)}</p>
-          {isCurrent && m.expected > 0 && <p className="text-sm text-muted-fg">+ {money(m.expected, cur)} previsto até o fim do mês</p>}
+          {isCurrent && m.expected > 0 && <p className="text-sm text-muted-fg">+ {money(m.expected, cur)} ainda a entrar este mês</p>}
         </div>
         {change !== null && (
           <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-sm font-bold ${change >= 0 ? 'bg-ok-soft text-ok' : 'bg-bad-soft text-bad'}`}>
             {change >= 0 ? <ArrowUpRight size={16} /> : <ArrowDownRight size={16} />}
-            {change > 0 ? '+' : ''}{change}% {isCurrent ? 'previsto ' : ''}vs {monthLabel(prev!.month, 'short')}
+            {change > 0 ? '+' : ''}{change}% {isCurrent ? 'estimado ' : ''}vs {monthLabel(prev!.month, 'short')}
           </span>
         )}
       </div>
+      <VsPlan received={m.received} planned={m.planned} cur={cur} isCurrent={isCurrent} />
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Mini label="Pagamentos" value={String(m.payments)} />
         <Mini label="Clientes que pagaram" value={String(m.payers)} />
@@ -202,6 +204,30 @@ function MonthDetail({ m, prev, cur, isCurrent }: { m: MonthStat; prev?: MonthSt
         <Mini label="Clientes novos" value={String(m.newClients)} />
       </div>
     </motion.div>
+  );
+}
+
+/** Recebido contra o previsto, em dinheiro e em porcentagem. */
+function VsPlan({ received, planned, cur, isCurrent, dark }: { received: number; planned: number; cur: Currency; isCurrent: boolean; dark?: boolean }) {
+  if (planned <= 0) return null;
+  const diff = Math.round((received - planned) * 100) / 100;
+  const pct = Math.round((diff / planned) * 100);
+  const done = Math.floor((received / planned) * 100);
+  const open = isCurrent && diff < 0; // o mês ainda não acabou: o que falta não é perda
+  const label = diff > 0 ? 'A mais que o previsto' : diff === 0 ? 'Igual ao previsto' : open ? 'Falta para o previsto' : 'A menos que o previsto';
+  const tone = dark ? 'bg-white/10' : 'bg-card';
+  const color = dark ? '' : diff >= 0 ? 'text-ok' : open ? 'text-fg' : 'text-bad';
+  return (
+    <div className={`mt-4 flex items-center justify-between gap-3 rounded-2xl p-3 ${tone}`}>
+      <div>
+        <p className="text-xs opacity-75">{label}{!isCurrent && <> ({money(planned, cur)})</>}</p>
+        <p className={`font-display text-xl font-bold tabular-nums ${color}`}>{diff > 0 ? '+' : ''}{money(Math.abs(diff), cur)}</p>
+      </div>
+      <p className={`text-right font-display text-2xl font-bold tabular-nums ${color}`}>
+        {open ? `${done}%` : `${pct > 0 ? '+' : ''}${pct}%`}
+        {open && <span className="block text-[11px] font-semibold opacity-75">já recebido</span>}
+      </p>
+    </div>
   );
 }
 

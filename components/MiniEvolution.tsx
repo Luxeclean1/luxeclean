@@ -7,7 +7,7 @@ import { ArrowDownRight, ArrowUpRight, ChevronRight, Minus, Sparkles, TrendingDo
 import { useData } from '@/lib/data';
 import { evolution, shiftMonth, type Trend } from '@/lib/evolution';
 import { receivedMonth } from '@/lib/summary';
-import { money, todayIn } from '@/lib/schedule';
+import { todayIn } from '@/lib/schedule';
 import { HASH_ROUTER } from '@/lib/route';
 
 const TREND: Record<Trend, { label: string; icon: typeof TrendingUp; cls: string }> = {
@@ -25,7 +25,6 @@ function shortMonth(ym: string) {
 /** Olhada rápida na evolução mês a mês. O card inteiro leva para a aba Evolução. */
 export function MiniEvolution() {
   const { clients, payments, today, settings } = useData();
-  const cur = settings.default_currency;
   const tz = settings.timezone;
   const ev = useMemo(() => evolution(clients, payments, today, tz, 6), [clients, payments, today, tz]);
 
@@ -46,6 +45,8 @@ export function MiniEvolution() {
   }, [payments, today, tz]);
   const change = before > 0 ? Math.round(((now - before) / before) * 100) : null;
 
+  const done = ev.current.planned > 0 ? Math.floor((ev.current.received / ev.current.planned) * 100) : null;
+
   const t = TREND[ev.trend];
   const TIcon = t.icon;
   const max = Math.max(...ev.months.map((m) => m.received + m.expected), 1);
@@ -61,19 +62,16 @@ export function MiniEvolution() {
             <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${t.cls}`}>
               <TIcon size={13} strokeWidth={2.6} />
               {t.label}
-              {ev.growth !== null && ev.trend !== 'flat' && <span>{ev.growth > 0 ? '+' : ''}{ev.growth}%</span>}
             </span>
           </div>
-          <p className="mt-1.5 font-display text-2xl font-bold tabular-nums sm:text-3xl">{money(now, cur)}</p>
-          <p className="flex flex-wrap items-center gap-1 text-xs text-muted-fg">
-            <span>este mês</span>
-            {change !== null ? (
-              <span className={`inline-flex items-center font-bold ${change >= 0 ? 'text-ok' : 'text-bad'}`}>
-                {change >= 0 ? <ArrowUpRight size={13} /> : <ArrowDownRight size={13} />}
-                {change > 0 ? '+' : ''}{change}%
-              </span>
-            ) : null}
-            {change !== null && <span>vs {shortMonth(shiftMonth(today.slice(0, 7), -1))} até dia {Number(today.slice(8, 10))}</span>}
+          <p className={`mt-1.5 flex items-center gap-1 font-display text-3xl font-bold tabular-nums ${change === null ? '' : change >= 0 ? 'text-ok' : 'text-bad'}`}>
+            {change !== null && (change >= 0 ? <ArrowUpRight size={24} /> : <ArrowDownRight size={24} />)}
+            {change !== null ? `${change > 0 ? '+' : ''}${change}%` : done !== null ? `${done}%` : '—'}
+          </p>
+          <p className="text-xs text-muted-fg">
+            {change !== null
+              ? `este mês vs ${shortMonth(shiftMonth(today.slice(0, 7), -1))} até dia ${Number(today.slice(8, 10))}`
+              : done !== null ? 'do previsto já recebido' : 'sem previsão este mês'}
           </p>
         </div>
 
