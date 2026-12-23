@@ -2,13 +2,14 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, CalendarRange, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronDown, ChevronLeft, ChevronRight, Download, FileText, Loader2 } from 'lucide-react';
 import { useData } from '@/lib/data';
 import { buildReport, generatedAt, monthName, type ReportPeriod } from '@/lib/report';
 import { buildBalance, buildTeamReport, hoursLabel, type TeamPayment } from '@/lib/balance';
 import { shiftMonth } from '@/lib/evolution';
 import { receivedMonth } from '@/lib/summary';
-import { money, todayIn } from '@/lib/schedule';
+import { endOfMonth, money, todayIn } from '@/lib/schedule';
+import { forecast, total } from '@/lib/forecast';
 import { HASH_ROUTER } from '@/lib/route';
 import { hasServer } from '@/lib/store';
 import { Sheet } from '@/components/ui';
@@ -16,7 +17,7 @@ import { Sheet } from '@/components/ui';
 type Team = { state: 'loading' | 'ok' | 'off' | 'error'; payments: TeamPayment[] };
 type Kind = 'final' | 'receipts' | 'team';
 
-/** Relatórios: o relatório final (entrada e saída) de um mês por vez, com os PDFs para baixar. */
+/** Relatórios: a empresa está no positivo ou no negativo, e um botão para cada PDF. */
 export default function ReportsPage() {
   const { clients, payments, today, settings, ready, toast } = useData();
   const tz = settings.timezone;
@@ -27,6 +28,8 @@ export default function ReportsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [openAll, setOpenAll] = useState(false);
+  const [last30, setLast30] = useState(false);
+  const [projected, setProjected] = useState(false);
   const [team, setTeam] = useState<Team>({ state: hasServer ? 'loading' : 'off', payments: [] });
   const selected = month ?? thisMonth;
 
@@ -52,10 +55,13 @@ export default function ReportsPage() {
   }, [loadTeam]);
 
   const hasTeam = team.state === 'ok';
-  const b = useMemo(
-    () => buildBalance(clients, payments, team.payments, { kind: 'month', month: selected }, today, tz, cur),
-    [clients, payments, team.payments, selected, today, tz, cur],
-  );
+  const period = useMemo<ReportPeriod>(() => (last30 ? { kind: '30d' } : { kind: 'month', month: selected }), [last30, selected]);
+  const b = useMemo(() => buildBalance(clients, payments, team.payments, period, today, tz, cur), [clients, payments, team.payments, period, today, tz, cur]);
+  // o que os clientes ainda devem até o fim deste mês (atrasados incluídos)
+  const pending = useMemo(() => {
+    const end = endOfMonth(today);
+    return total(forecast(clients, payments, today, 31).filter((e) => e.date <= end && e.currency === 'GBP'));
+  }, [clients, payments, today]);
 
   // do primeiro mês com movimento até hoje
   const firstMonth = useMemo(() => {
@@ -114,99 +120,120 @@ export default function ReportsPage() {
   if (!ready || team.state === 'loading') return <div className="mx-auto h-72 max-w-2xl animate-pulse rounded-2xl bg-muted/50" />;
 
   const state = (key: string) => (busy === key ? 'busy' : done === key ? 'done' : 'idle');
-  const period: ReportPeriod = { kind: 'month', month: selected };
-  const max = Math.max(b.incoming.total, b.outgoing.total, 1);
-  const go = (n: number) => {
-    setMonth(shiftMonth(selected, n));
+  const canProject = hasTeam && !last30 && selected === thisMonth && pending > 0;
+  const projecting = canProject && projected;
+  const inValue = projecting ? Math.round((b.incoming.total + pending) * 100) / 100 : b.incoming.total;
+  const pick = (m: string) => {
+    setMonth(m);
+    setLast30(false);
     setOpen(null);
+    setOpenAll(false);
   };
+  const detail =
+    open === 'in'
+      ? { rows: b.incoming.rows.map((r) => ({ key: r.clientId, name: r.name, sub: `${r.count}x`, value: r.total })), empty: 'Nenhum recebimento neste período.' }
+      : open === 'out'
+        ? { rows: b.outgoing.rows.map((r) => ({ key: r.person, name: r.name, sub: hoursLabel(r.hours), value: r.total })), empty: 'Nenhum pagamento à equipe neste período.' }
+        : null;
 
   return (
     <div className="mx-auto max-w-2xl pb-10">
-      <header className="mb-5">
-        <h1 className="font-display text-4xl font-bold tracking-tight">Relatórios</h1>
-        <p className="mt-1 text-muted-fg">Quanto entrou, quanto saiu e quanto sobrou.</p>
-      </header>
+      <h1 className="mb-4 font-display text-4xl font-bold tracking-tight">Relatórios</h1>
 
-      <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card rounded-2xl p-5 shadow-soft">
-        <div className="flex items-center justify-between">
-          <Arrow label="Mês anterior" disabled={selected <= firstMonth} onClick={() => go(-1)}><ChevronLeft size={20} /></Arrow>
-          <h2 className="font-display text-lg font-bold">{monthName(selected)}</h2>
-          <Arrow label="Próximo mês" disabled={selected >= thisMonth} onClick={() => go(1)}><ChevronRight size={20} /></Arrow>
+      {/* período */}
+      <div className="flex items-center gap-2">
+        <div className="flex flex-1 items-center justify-between rounded-full border border-line p-1">
+          <Arrow label="Mês anterior" disabled={!last30 && selected <= firstMonth} onClick={() => pick(shiftMonth(selected, -1))}><ChevronLeft size={18} /></Arrow>
+          <button onClick={() => setOpenAll(true)} className="flex items-center gap-1 font-display font-bold">
+            {last30 ? 'Últimos 30 dias' : monthName(selected)} <ChevronDown size={15} className="text-muted-fg" />
+          </button>
+          <Arrow label="Próximo mês" disabled={!last30 && selected >= thisMonth} onClick={() => pick(shiftMonth(selected, 1))}><ChevronRight size={18} /></Arrow>
         </div>
-
-        {hasTeam ? (
-          <motion.div key={selected} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} className="mt-4 text-center">
-            <p className="text-sm text-muted-fg">{b.left < 0 ? 'Faltou' : 'Sobrou'}</p>
-            <p className={`font-display text-5xl font-bold tracking-tight ${b.left < 0 ? 'text-bad' : 'text-ok'}`}>{money(Math.abs(b.left), b.currency)}</p>
-            {b.missing && (
-              <p className="mx-auto mt-2 max-w-xs rounded-xl bg-warn-soft px-3 py-2 text-xs">
-                {b.missing === 'in' ? 'Nenhum recebimento lançado neste mês: falta registrar para o resultado ficar certo.' : 'Nenhum pagamento à equipe registrado no ponto neste mês.'}
-              </p>
-            )}
-          </motion.div>
-        ) : (
-          <div className="mt-4 rounded-xl bg-accent p-4 text-center text-sm">
-            {team.state === 'error' ? 'Não deu para ler o sistema de ponto agora.' : 'O sistema de ponto ainda não está conectado.'}
-            {team.state === 'error' && <button onClick={loadTeam} className="ml-2 font-semibold text-primary underline">Tentar de novo</button>}
-          </div>
-        )}
-
-        <div className="mt-5 space-y-2">
-          <Bar
-            label="Entrou" icon={<ArrowDownLeft size={16} />} value={b.incoming.total} max={max} cur={b.currency} color="bg-ok" tint="text-ok"
-            open={open === 'in'} onToggle={() => setOpen(open === 'in' ? null : 'in')}
-            rows={b.incoming.rows.map((r) => ({ key: r.clientId, name: r.name, sub: `${r.count}x`, value: r.total }))}
-            empty="Nenhum recebimento neste mês."
-          />
-          {hasTeam && (
-            <Bar
-              label="Saiu" icon={<ArrowUpRight size={16} />} value={b.outgoing.total} max={max} cur={b.currency} color="bg-bad" tint="text-bad"
-              open={open === 'out'} onToggle={() => setOpen(open === 'out' ? null : 'out')}
-              rows={b.outgoing.rows.map((r) => ({ key: r.person, name: r.name, sub: hoursLabel(r.hours), value: r.total }))}
-              empty="Nenhum pagamento à equipe neste mês."
-            />
-          )}
-        </div>
-
-        {hasTeam && (
-          <motion.button
-            whileTap={{ scale: 0.98 }}
-            onClick={() => download('final', period)}
-            disabled={!!busy}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3.5 font-semibold text-primary-fg disabled:opacity-70"
-          >
-            <DownloadIcon state={state(keyOf('final', period))} /> Baixar relatório final
-          </motion.button>
-        )}
-        <div className={`mt-2 grid gap-2 ${hasTeam ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          <Small label="Recebimentos" state={state(keyOf('receipts', period))} onClick={() => download('receipts', period)} />
-          {hasTeam && <Small label="Pagamentos equipe" state={state(keyOf('team', period))} onClick={() => download('team', period)} />}
-        </div>
-      </motion.section>
-
-      <div className="mt-4 space-y-2">
-        <Row
-          title="Últimos 30 dias"
-          sub={hasTeam ? 'Relatório final' : 'Recebimentos'}
-          right={state(keyOf(hasTeam ? 'final' : 'receipts', { kind: '30d' })) === 'busy' ? <Loader2 size={20} className="animate-spin" /> : <CalendarRange size={20} />}
-          onClick={() => download(hasTeam ? 'final' : 'receipts', { kind: '30d' })}
-        />
-        <Row title="Todos os meses" sub={`${months.length} ${months.length === 1 ? 'mês' : 'meses'}`} right={<ChevronRight size={20} />} onClick={() => setOpenAll(true)} />
+        <button
+          onClick={() => {
+            setLast30(!last30);
+            setOpen(null);
+          }}
+          aria-pressed={last30}
+          className={`h-12 shrink-0 rounded-full px-4 text-sm font-bold transition ${last30 ? 'bg-primary text-primary-fg' : 'border border-line'}`}
+        >
+          30 dias
+        </button>
       </div>
+
+      {hasTeam ? (
+        <Verdict
+          inValue={inValue}
+          outValue={b.outgoing.total}
+          cur={b.currency}
+          projecting={projecting}
+          canProject={canProject}
+          pending={pending}
+          onProject={setProjected}
+        />
+      ) : (
+        <div className="mt-3 rounded-3xl bg-accent p-5 text-center text-sm">
+          {team.state === 'error' ? 'Não deu para ler o sistema de ponto agora.' : 'O sistema de ponto ainda não está conectado.'}
+          {team.state === 'error' && <button onClick={loadTeam} className="ml-2 font-semibold text-primary underline">Tentar de novo</button>}
+        </div>
+      )}
+
+      {/* um cartão para cada lado, cada um com o seu botão */}
+      <div className={`mt-3 grid gap-3 ${hasTeam ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <Side
+          title="Entradas" hint="Clientes" icon={<ArrowDownLeft size={18} />} value={b.incoming.total} cur={b.currency}
+          tint="text-ok" soft="bg-ok-soft" solid="bg-ok" open={open === 'in'} onToggle={() => setOpen(open === 'in' ? null : 'in')}
+          button="Baixar entradas" state={state(keyOf('receipts', period))} onDownload={() => download('receipts', period)}
+        />
+        {hasTeam && (
+          <Side
+            title="Saídas" hint="Equipe" icon={<ArrowUpRight size={18} />} value={b.outgoing.total} cur={b.currency}
+            tint="text-bad" soft="bg-bad-soft" solid="bg-bad" open={open === 'out'} onToggle={() => setOpen(open === 'out' ? null : 'out')}
+            button="Baixar saídas" state={state(keyOf('team', period))} onDownload={() => download('team', period)}
+          />
+        )}
+      </div>
+
+      <AnimatePresence initial={false}>
+        {detail && (
+          <motion.ul key={open} initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <li className="h-3" />
+            {detail.rows.length === 0 && <li className="card rounded-2xl p-4 text-center text-sm text-muted-fg">{detail.empty}</li>}
+            {detail.rows.map((r) => (
+              <li key={r.key} className="flex items-center gap-2 border-b border-line px-2 py-2.5 text-sm last:border-0">
+                <span className="min-w-0 flex-1 truncate">{r.name}</span>
+                <span className="text-muted-fg">{r.sub}</span>
+                <span className="w-24 text-right font-semibold">{money(r.value, b.currency)}</span>
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+
+      {hasTeam && (
+        <motion.button
+          whileHover={{ y: -2 }}
+          whileTap={{ scale: 0.98 }}
+          onClick={() => download('final', period)}
+          disabled={!!busy}
+          className="mt-4 flex w-full items-center gap-4 rounded-3xl bg-primary p-4 text-left text-primary-fg shadow-soft disabled:opacity-70"
+        >
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15"><FileText size={22} /></span>
+          <span className="flex-1">
+            <span className="block font-display text-lg font-bold">Relatório final</span>
+            <span className="block text-sm text-primary-fg/75">Entradas, saídas e resultado</span>
+          </span>
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-hl text-hl-fg shadow-glow">
+            <DownloadIcon state={state(keyOf('final', period))} />
+          </span>
+        </motion.button>
+      )}
 
       <Sheet open={openAll} onClose={() => setOpenAll(false)} title="Todos os meses">
         <ul className="-mx-1 max-h-[60vh] divide-y divide-line overflow-y-auto">
           {months.map((m) => (
             <li key={m}>
-              <button
-                onClick={() => {
-                  setMonth(m);
-                  setOpen(null);
-                  setOpenAll(false);
-                }}
-                className="flex w-full items-center justify-between rounded-xl px-2 py-3 text-left transition hover:bg-accent"
-              >
+              <button onClick={() => pick(m)} className="flex w-full items-center justify-between rounded-xl px-2 py-3 text-left transition hover:bg-accent">
                 <span className="font-semibold">{monthName(m)}</span>
                 <MonthTotal m={m} hasTeam={hasTeam} clients={clients} payments={payments} team={team.payments} today={today} tz={tz} cur={cur} />
               </button>
@@ -214,6 +241,102 @@ export default function ReportsPage() {
           ))}
         </ul>
       </Sheet>
+    </div>
+  );
+}
+
+/** O veredito: positivo ou negativo, num medidor com ponteiro. */
+function Verdict({ inValue, outValue, cur, projecting, canProject, pending, onProject }: {
+  inValue: number; outValue: number; cur: Parameters<typeof money>[1]; projecting: boolean; canProject: boolean; pending: number; onProject: (v: boolean) => void;
+}) {
+  const left = (Math.round(inValue * 100) - Math.round(outValue * 100)) / 100;
+  // sem entradas lançadas não dá para afirmar que deu prejuízo
+  const noIncome = inValue === 0 && outValue > 0;
+  const kind = noIncome ? 'wait' : left > 0 ? 'up' : left < 0 ? 'down' : 'even';
+  const look = {
+    up: { bg: 'bg-ok-soft', text: 'text-ok', label: projecting ? 'Vai ficar no positivo' : 'No positivo' },
+    down: { bg: 'bg-bad-soft', text: 'text-bad', label: projecting ? 'Vai ficar no negativo' : 'No negativo' },
+    even: { bg: 'bg-accent', text: 'text-muted-fg', label: inValue === 0 ? 'Sem movimento' : 'No zero a zero' },
+    wait: { bg: 'bg-warn-soft', text: 'text-warn', label: 'Faltam as entradas' },
+  }[kind];
+  const max = Math.max(inValue, outValue);
+  const angle = noIncome || !max ? 0 : (left / max) * 90;
+  const phrase = noIncome
+    ? `A equipe recebeu ${money(outValue, cur)}. Registre os recebimentos para ver o resultado.`
+    : left < 0
+      ? `Faltam ${money(-left, cur)} para empatar.`
+      : left > 0 && outValue > 0
+        ? `De cada £1 ${projecting ? 'que entrar, sobram' : 'que entrou, sobraram'} ${Math.round((left / inValue) * 100)}p.`
+        : left > 0
+          ? 'Nenhum pagamento à equipe neste período.'
+          : '';
+
+  return (
+    <motion.section initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className={`mt-3 rounded-3xl p-5 text-center transition-colors duration-500 ${look.bg}`}>
+      {canProject && (
+        <div className="mx-auto mb-3 inline-flex rounded-full bg-card p-1 text-xs font-bold shadow-soft">
+          {([[false, 'Hoje'], [true, 'Se todos pagarem']] as const).map(([v, label]) => (
+            <button key={label} onClick={() => onProject(v)} aria-pressed={projecting === v} className="relative rounded-full px-4 py-2">
+              {projecting === v && <motion.span layoutId="proj" className="absolute inset-0 rounded-full bg-primary" />}
+              <span className={`relative ${projecting === v ? 'text-primary-fg' : 'text-muted-fg'}`}>{label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      <svg viewBox="0 0 200 112" className="mx-auto block w-full max-w-[280px]" role="img" aria-label={look.label}>
+        <path d="M 20 100 A 80 80 0 0 1 98 20" fill="none" strokeWidth="16" strokeLinecap="round" className="stroke-bad" opacity={kind === 'down' ? 1 : 0.25} />
+        <path d="M 102 20 A 80 80 0 0 1 180 100" fill="none" strokeWidth="16" strokeLinecap="round" className="stroke-ok" opacity={kind === 'up' ? 1 : 0.25} />
+        <motion.g initial={{ rotate: 0 }} animate={{ rotate: angle }} transition={{ type: 'spring', stiffness: 60, damping: 11 }} style={{ originX: '100px', originY: '100px', transformBox: 'view-box' }}>
+          <path d="M 96 100 L 100 34 L 104 100 Z" className="fill-fg" />
+        </motion.g>
+        <circle cx="100" cy="100" r="8" className="fill-fg" />
+      </svg>
+      <div className="mx-auto flex max-w-[280px] justify-between text-[11px] font-bold uppercase tracking-wider">
+        <span className="text-bad">Negativo</span>
+        <span className="text-ok">Positivo</span>
+      </div>
+
+      <motion.div key={`${kind}${left}`} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} className="mt-3">
+        <p className={`text-sm font-bold uppercase tracking-wider ${look.text}`}>{look.label}</p>
+        {!noIncome && (
+          <p className={`font-display text-5xl font-bold tracking-tight ${look.text}`}>
+            {left > 0 ? '+' : left < 0 ? '−' : ''}{money(Math.abs(left), cur)}
+          </p>
+        )}
+        {phrase && <p className="mx-auto mt-1 max-w-xs text-sm">{phrase}</p>}
+        {projecting && <p className="mt-1 text-xs text-muted-fg">Conta {money(pending, cur)} que ainda falta receber. Da equipe, só o que já foi pago.</p>}
+      </motion.div>
+    </motion.section>
+  );
+}
+
+function Side({ title, hint, icon, value, cur, tint, soft, solid, open, onToggle, button, state, onDownload }: {
+  title: string; hint: string; icon: React.ReactNode; value: number; cur: Parameters<typeof money>[1]; tint: string; soft: string; solid: string;
+  open: boolean; onToggle: () => void; button: string; state: 'idle' | 'busy' | 'done'; onDownload: () => void;
+}) {
+  return (
+    <div className="card flex flex-col rounded-3xl p-3 shadow-soft">
+      <button onClick={onToggle} aria-expanded={open} className="rounded-2xl p-1 text-left">
+        <span className="flex items-center gap-2">
+          <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${soft} ${tint}`}>{icon}</span>
+          <span className="leading-tight">
+            <span className="block font-bold">{title}</span>
+            <span className="block text-xs text-muted-fg">{hint}</span>
+          </span>
+          <ChevronDown size={16} className={`ml-auto text-muted-fg transition ${open ? 'rotate-180' : ''}`} />
+        </span>
+        <span className={`mt-3 block font-display text-2xl font-bold ${tint}`}>{money(value, cur)}</span>
+      </button>
+      <motion.button
+        whileTap={{ scale: 0.96 }}
+        onClick={onDownload}
+        disabled={state === 'busy'}
+        aria-label={button}
+        className={`mt-3 flex items-center justify-center gap-2 rounded-2xl px-2 py-3 text-sm font-bold text-onstatus ${solid}`}
+      >
+        <DownloadIcon state={state} /> Baixar
+      </motion.button>
     </div>
   );
 }
@@ -239,61 +362,6 @@ function Arrow({ children, label, disabled, onClick }: { children: React.ReactNo
     <button aria-label={label} onClick={onClick} disabled={disabled} className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-primary transition active:scale-90 disabled:opacity-30">
       {children}
     </button>
-  );
-}
-
-function Bar({ label, icon, value, max, cur, color, tint, open, onToggle, rows, empty }: {
-  label: string; icon: React.ReactNode; value: number; max: number; cur: Parameters<typeof money>[1]; color: string; tint: string;
-  open: boolean; onToggle: () => void; rows: { key: string; name: string; sub: string; value: number }[]; empty: string;
-}) {
-  return (
-    <div className="rounded-xl border border-line">
-      <button onClick={onToggle} aria-expanded={open} className="w-full p-3 text-left">
-        <span className="flex items-center gap-2">
-          <span className={tint}>{icon}</span>
-          <span className="flex-1 font-semibold">{label}</span>
-          <span className="font-display text-lg font-bold">{money(value, cur)}</span>
-          <ChevronDown size={16} className={`text-muted-fg transition ${open ? 'rotate-180' : ''}`} />
-        </span>
-        <span className="mt-2 block h-2 overflow-hidden rounded-full bg-muted">
-          <motion.span className={`block h-full rounded-full ${color}`} initial={{ width: 0 }} animate={{ width: `${(value / max) * 100}%` }} transition={{ duration: 0.6, ease: 'easeOut' }} />
-        </span>
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.ul initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden px-3">
-            {rows.length === 0 && <li className="pb-3 text-sm text-muted-fg">{empty}</li>}
-            {rows.map((r) => (
-              <li key={r.key} className="flex items-center gap-2 border-t border-line py-2 text-sm">
-                <span className="min-w-0 flex-1 truncate">{r.name}</span>
-                <span className="text-muted-fg">{r.sub}</span>
-                <span className="w-24 text-right font-semibold">{money(r.value, cur)}</span>
-              </li>
-            ))}
-          </motion.ul>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-function Small({ label, state, onClick }: { label: string; state: 'idle' | 'busy' | 'done'; onClick: () => void }) {
-  return (
-    <button onClick={onClick} disabled={state === 'busy'} className="flex items-center justify-center gap-2 rounded-xl border border-line px-3 py-3 text-sm font-semibold transition hover:bg-accent">
-      <DownloadIcon state={state} /> {label}
-    </button>
-  );
-}
-
-function Row({ title, sub, right, onClick }: { title: string; sub: string; right: React.ReactNode; onClick: () => void }) {
-  return (
-    <motion.button whileTap={{ scale: 0.98 }} onClick={onClick} className="flex w-full items-center justify-between rounded-2xl border border-line px-5 py-4 text-left transition hover:bg-accent">
-      <span>
-        <span className="block font-semibold">{title}</span>
-        <span className="text-sm text-muted-fg">{sub}</span>
-      </span>
-      <span className="text-muted-fg">{right}</span>
-    </motion.button>
   );
 }
 
